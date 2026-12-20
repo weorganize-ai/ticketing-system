@@ -1,0 +1,142 @@
+// Client for the Express/PostgreSQL API.
+// Sends the session cookie (credentials) and a CSRF token on every
+// state-changing request, mirroring the server's double-submit protection.
+const BASE = import.meta.env.VITE_API_URL || "http://localhost:4000";
+
+export function eventCoverUrl(path) {
+  return path ? `${BASE}${path}` : null;
+}
+
+function eventBody(data, cover) {
+  if (!(cover instanceof File)) return data;
+  const body = new FormData();
+  body.append("event", JSON.stringify(data));
+  body.append("cover", cover);
+  return body;
+}
+
+let csrfToken = null;
+
+async function fetchCsrf() {
+  const res = await fetch(`${BASE}/api/csrf-token`, { credentials: "include" });
+  if (!res.ok) throw new Error("Could not obtain a security token.");
+  const json = await res.json();
+  csrfToken = json.csrfToken;
+  return csrfToken;
+}
+
+async function req(path, options = {}, retry = true) {
+  const method = (options.method || "GET").toUpperCase();
+  const mutating = method !== "GET" && method !== "HEAD";
+  const multipart = options.body instanceof FormData;
+
+  if (mutating && !csrfToken) await fetchCsrf();
+
+  const res = await fetch(`${BASE}${path}`, {
+    method,
+    credentials: "include",
+    headers: {
+      ...(!multipart && { "Content-Type": "application/json" }),
+      ...(mutating ? { "x-csrf-token": csrfToken } : {}),
+    },
+    body: multipart ? options.body : options.body ? JSON.stringify(options.body) : undefined,
+  });
+
+  // Stale/invalid CSRF token — refresh once and retry.
+  if (res.status === 403 && retry) {
+    let code;
+    try {
+      code = (await res.clone().json()).code;
+    } catch {
+      /* ignore */
+    }
+    if (code === "EBADCSRFTOKEN") {
+      await fetchCsrf();
+      return req(path, options, false);
+    }
+  }
+
+  if (!res.ok) {
+    let msg = `Request failed (${res.status})`;
+    let code;
+    let lockedUntil;
+    let scope;
+    try {
+      const j = await res.json();
+      if (j.error) msg = j.error;
+      code = j.code;
+      lockedUntil = j.lockedUntil;
+      scope = j.scope;
+    } catch {
+      /* ignore */
+    }
+    throw Object.assign(new Error(msg), { status: res.status, code, lockedUntil, scope });
+  }
+  return res.status === 204 ? null : res.json();
+}
+
+export const api = {
+  getConfig: () => req("/api/config"),
+  getState: () => req("/api/state"),
+  getContactRecipient: (query) => req(`/api/contact/recipient?${query}`),
+  sendContact: (body) => req("/api/contact/message", { method: "POST", body }),
+  getSession: () => req("/api/auth/session"),
+  signIn: (email, password, turnstileToken, orgId) => req(
+    orgId ? `/api/auth/door/${encodeURIComponent(orgId)}/sign-in` : "/api/auth/sign-in",
+    { method: "POST", body: { email, password, turnstileToken } }
+  ),
+  signOut: () => req("/api/auth/sign-out", { method: "POST" }),
+  requestPassword: (body, orgId) => req(orgId ? `/api/auth/door/${encodeURIComponent(orgId)}/forgot-password` : "/api/auth/forgot-password", { method: "POST", body }),
+  resetPassword: (body) => req("/api/auth/reset-password", { method: "POST", body }),
+  changePassword: (body) => req("/api/auth/change-password", { method: "POST", body }),
+
+  registerOrganization: (data) => req("/api/organizations", { method: "POST", body: data }),
+  setOrgStatus: (id, status) =>
+    req(`/api/organizations/${id}/status`, { method: "PATCH", body: { status } }),
+
+  createUser: (data) => req("/api/users", { method: "POST", body: data }),
+  updateUser: (id, data) => req(`/api/users/${id}`, { method: "PATCH", body: data }),
+  deleteUser: (id) => req(`/api/users/${id}`, { method: "DELETE" }),
+
+  createEvent: (data, cover) => req("/api/events", { method: "POST", body: eventBody(data, cover) }),
+  updateEvent: (id, data, cover) => req(`/api/events/${id}`, { method: "PATCH", body: eventBody(data, cover) }),
+  setEventStatus: (id, status) =>
+    req(`/api/events/${id}/status`, { method: "PATCH", body: { status } }),
+  deleteEvent: (id) => req(`/api/events/${id}`, { method: "DELETE" }),
+
+  createTier: (data) => req("/api/tiers", { method: "POST", body: data }),
+  updateTier: (id, data) => req(`/api/tiers/${id}`, { method: "PATCH", body: data }),
+  deleteTier: (id) => req(`/api/tiers/${id}`, { method: "DELETE" }),
+
+  checkout: (data) => req("/api/checkout", { method: "POST", body: data }),
+  simulatePayment: (data) => req("/api/payments/simulate-success", { method: "POST", body: data }),
+  createCheckoutSession: (data) =>
+    req("/api/payments/create-checkout-session", { method: "POST", body: data }),
+  finalizePayment: (sessionId) =>
+    req("/api/payments/finalize", { method: "POST", body: { sessionId } }),
+  getTicket: (code) => req(`/api/tickets/${encodeURIComponent(code)}`),
+  getBookingAccess: (orgId, token) => req(`/api/booking-access/${encodeURIComponent(orgId)}/${encodeURIComponent(token)}`),
+  unlockBookingAccess: (orgId, token, body) => req(`/api/booking-access/${encodeURIComponent(orgId)}/${encodeURIComponent(token)}/unlock`, { method: "POST", body }),
+  revokeBookingAccess: (id) => req(`/api/orders/${encodeURIComponent(id)}/booking-access/revoke`, { method: "POST" }),
+  sendBookingAccess: (id) => req(`/api/orders/${encodeURIComponent(id)}/booking-access/send`, { method: "POST" }),
+  unlockDoor: (userId, pin) => req("/api/door/unlock", { method: "POST", body: { userId, pin } }),
+  lockDoor: (doorId) => req("/api/door/lock", { method: "POST", body: { doorId } }),
+  checkIn: (code, doorId) => req("/api/checkin", { method: "POST", body: { code, doorId } }),
+  relatedTickets: (code, doorId) => req("/api/door/related-tickets", { method: "POST", body: { code, doorId } }),
+
+  createPromo: (data) => req("/api/promos", { method: "POST", body: data }),
+  togglePromo: (id) => req(`/api/promos/${id}/toggle`, { method: "PATCH" }),
+
+  createDoorPin: (data) => req("/api/door-pins", { method: "POST", body: data }),
+  revealDoorPin: (id) => req(`/api/door-pins/${encodeURIComponent(id)}/reveal`),
+  toggleDoorPin: (id) => req(`/api/door-pins/${id}/toggle`, { method: "PATCH" }),
+};
+
+export function slugify(text) {
+  return (text || "")
+    .toLowerCase()
+    .trim()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, 60);
+}

@@ -1,0 +1,43 @@
+{
+  "name": "ticketing-system",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "description": "Multi-organization event ticketing platform — public sales, organizer dashboard, platform admin and door check-in. React (Vite) frontend + Express/PostgreSQL API.",
+  "scripts": {
+    "dev": "vite",
+    "server": "node server/index.js",
+    "dev:all": "concurrently --kill-others-on-fail -n web,api -c cyan,green \"vite\" \"node server/index.js\"",
+    "db:init": "node server/db/init.js",
+    "build": "vite build",
+    "preview": "vite preview"
+  },
+  "dependencies": {
+    "argon2": "^0.45.3",
+    "compression": "^1.7.5",
+    "connect-pg-simple": "^10.0.0",
+    "cookie-parser": "^1.4.7",
+    "cors": "^2.8.5",
+    "csrf-csrf": "^3.0.6",
+    "dotenv": "^16.4.7",
+    "express": "^4.21.2",
+    "express-rate-limit": "^7.5.0",
+    "express-session": "^1.18.1",
+    "helmet": "^8.0.0",
+    "jsqr": "1.4.0",
+    "multer": "^2.5.0",
+    "nodemailer": "^10.6.8",
+    "pg": "^8.13.1",
+    "qrcode.react": "^4.2.0",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1",
+    "react-router-dom": "^6.30.0",
+    "sharp": "^0.35.6",
+    "stripe": "^17.5.0"
+  },
+  "devDependencies": {
+    "@vitejs/plugin-react": "^4.3.4",
+    "concurrently": "^9.1.2",
+    "vite": "^5.4.11"
+  }
+}
