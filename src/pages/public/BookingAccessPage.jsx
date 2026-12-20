@@ -67,7 +67,7 @@ function BookingAccess({ orgId, token }) {
     }
   }
 
-  if (result?.tickets.length) return <TicketCollection tickets={result.tickets} orderId={result.orderId} />;
+  if (result?.tickets.length) return <TicketCollection tickets={result.tickets} />;
   const needsPin = error?.code === "PIN_REQUIRED" || error?.code === "PIN_INCORRECT";
   const singleTicket = error?.scope === "ticket";
   const unavailable = error?.code === "ACCESS_REVOKED" || error?.code === "ACCESS_NOT_FOUND";

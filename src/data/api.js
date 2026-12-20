@@ -8,7 +8,8 @@
 //   - not set in a build -> "" (same-origin): the API is served from the same
 //     host as the page. This is the default so production never points at
 //     localhost. For local dev, set VITE_API_URL=http://localhost:4000 in .env.
-const BASE = import.meta.env.VITE_API_URL ?? "";
+const configuredBase = (import.meta.env.VITE_API_URL ?? "").replace(/\/+$/, "");
+const BASE = import.meta.env.PROD && /^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])(?:[:/]|$)/i.test(configuredBase) ? "" : configuredBase;
 
 export function eventCoverUrl(path) {
   return path ? `${BASE}${path}` : null;
@@ -122,6 +123,8 @@ export const api = {
   finalizePayment: (sessionId) =>
     req("/api/payments/finalize", { method: "POST", body: { sessionId } }),
   getTicket: (code) => req(`/api/tickets/${encodeURIComponent(code)}`),
+  requestTicketRecovery: (eventId, body) => req(`/api/events/${encodeURIComponent(eventId)}/ticket-recovery/request`, { method: "POST", body }),
+  verifyTicketRecovery: (eventId, body) => req(`/api/events/${encodeURIComponent(eventId)}/ticket-recovery/verify`, { method: "POST", body }),
   getBookingAccess: (orgId, token) => req(`/api/booking-access/${encodeURIComponent(orgId)}/${encodeURIComponent(token)}`),
   unlockBookingAccess: (orgId, token, body) => req(`/api/booking-access/${encodeURIComponent(orgId)}/${encodeURIComponent(token)}/unlock`, { method: "POST", body }),
   revokeBookingAccess: (id) => req(`/api/orders/${encodeURIComponent(id)}/booking-access/revoke`, { method: "POST" }),

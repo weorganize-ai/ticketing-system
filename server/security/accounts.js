@@ -3,7 +3,7 @@ import { randomBytes, createHash } from "node:crypto";
 import { Router } from "express";
 import argon2 from "argon2";
 import { pool, query, transact } from "../db/pool.js";
-import { deliverEmail, mailEnabled, validEmail } from "../mail/delivery.js";
+import { mailEnabled, validEmail } from "../mail/delivery.js";
 import { queueEmail } from "../mail/outbox.js";
 import { accountEmail } from "../mail/templates.js";
 import { requireTurnstile } from "./turnstile.js";
@@ -120,21 +120,17 @@ accounts.post(["/forgot-password", "/door/:orgId/forgot-password"], strictLimite
   if (!mailEnabled) return res.status(503).json({ error: "Email delivery is temporarily unavailable." });
   const email = emailAddress(req.body.email);
   const token = randomBytes(32).toString("base64url");
-  const { rows: [user] } = await query(
-    `UPDATE app_users SET reset_digest=$3, reset_expires=now()+interval '30 minutes'
+  await transact(async (client) => {
+    const { rows: [user] } = await client.query(
+      `UPDATE app_users SET reset_digest=$3, reset_expires=now()+interval '30 minutes'
       WHERE id=(SELECT u.id FROM app_users u WHERE lower(u.email)=$1 AND ${accountScope} LIMIT 1)
         AND (reset_expires IS NULL OR reset_expires <= now()+interval '29 minutes')
       RETURNING email,name,role,org_id,(SELECT name FROM organizations WHERE id=app_users.org_id) AS organization_name`,
-    [email, req.params.orgId || null, hashToken(token)]
-  );
+      [email, req.params.orgId || null, hashToken(token)]
+    );
+    if (user) await queueEmail(client, accountEmail(user, "reset", token));
+  });
   res.status(202).json({ accepted: true });
-  if (user) {
-    try {
-      await deliverEmail(accountEmail(user, "reset", token));
-    } catch (error) {
-      console.error("Ticketing password reset email failed", error.code || error.name);
-    }
-  }
 }));
 
 accounts.post("/reset-password", strictLimiter, requireTurnstile, accountRoute(async (req, res) => {

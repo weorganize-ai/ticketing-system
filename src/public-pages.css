@@ -175,6 +175,17 @@
 .booking-help p { color: var(--mute); font-size: 0.92rem; margin: 0 0 10px; }
 .booking-help a { display: inline-flex; align-items: center; gap: 6px; text-decoration: none; font-size: 0.9rem; }
 .booking-help a .experience-icon { width: 17px; height: 17px; }
+.booking-recovery { margin-top: 16px; border: 1px solid #d9e4d7; background: #fff; }
+.booking-recovery .booking-help-icon { background: #e8f0e5; }
+.booking-recovery-content { min-width: 0; }
+.booking-recovery .booking-recovery-content .btn { min-height: 42px; padding: 8px 13px; border-radius: 9px; }
+.booking-recovery-form { gap: 14px; }
+.booking-recovery-form > p { margin: 0; color: var(--mute); overflow-wrap: anywhere; }
+.booking-recovery-form input { min-height: 48px; }
+.booking-recovery-form input[autocomplete="one-time-code"] { font-size: 1.12rem; letter-spacing: .24em; font-variant-numeric: tabular-nums; }
+.booking-recovery-links { display: flex; flex-wrap: wrap; gap: 8px 16px; }
+.booking-recovery-links button { padding: 4px 0; border: 0; background: transparent; color: #215346; font: inherit; font-size: .87rem; font-weight: 700; text-decoration: underline; cursor: pointer; }
+.booking-recovery-links button:disabled { opacity: .55; cursor: default; }
 .public-site .booking-form { padding: 0; position: static; overflow: hidden; border-radius: 20px; box-shadow: 0 8px 30px rgb(29 57 43 / 0.07); }
 .booking-form-header { padding: 25px 27px; background: #1b4135; color: white; }
 .booking-form-header .experience-eyebrow { color: #f6c585; }

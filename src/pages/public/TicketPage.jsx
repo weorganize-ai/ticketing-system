@@ -49,8 +49,9 @@ export default function TicketPage() {
   return <TicketCollection tickets={result.tickets} failures={result.failures} onRetry={() => setAttempt((value) => value + 1)} />;
 }
 
-export function TicketCollection({ tickets, failures = 0, onRetry, orderId }) {
+export function TicketCollection({ tickets, failures = 0, onRetry }) {
   const event = tickets[0].event;
+  const orderReference = tickets[0].orderReference;
   const contactParams = new URLSearchParams({ eventId: event.id, topic: "Tickets" });
 
   return (
@@ -58,7 +59,7 @@ export function TicketCollection({ tickets, failures = 0, onRetry, orderId }) {
       <div className="ticket-confirmation">
         <span className="success-icon"><ExperienceIcon name="ticket" /></span>
         <h1>{tickets.length === 1 ? "Your ticket is ready!" : "Your tickets are ready!"}</h1>
-        {orderId && <p className="muted">Booking {orderId}</p>}
+        {orderReference && <p className="muted">Order ID <code>{orderReference}</code></p>}
         <p>{tickets.length} {tickets.length === 1 ? "ticket" : "tickets"} issued. Show each attendee’s QR code at the door. Keep your tickets private.</p>
         <div className="row">
           <button type="button" className="btn btn-primary" onClick={() => window.print()}>Print / save tickets</button>

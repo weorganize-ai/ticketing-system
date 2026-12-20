@@ -176,7 +176,7 @@ export default function DoorScanner() {
 function RelatedTicketsDialog({ booking, onClose }) {
   const admitted = booking.tickets.filter((ticket) => ticket.status === "used").length;
   return (
-    <AdminDialog title="Related tickets" subtitle={`Booking ${booking.orderId}`} icon="users" size="wide" onClose={onClose}>
+    <AdminDialog title="Related tickets" subtitle={`Booking ${booking.orderReference ?? booking.orderId}`} icon="users" size="wide" onClose={onClose}>
       <div className="admin-order-modal">
         <div className="admin-order-event">
           <div className="admin-identity"><span className="admin-metric-icon metric-green"><AdminIcon name="ticket" /></span><div><strong className="admin-identity-title">{booking.eventTitle}</strong><span className="admin-identity-subtitle">{booking.eventVenue} · {dateTime(booking.eventDate)}</span></div></div>

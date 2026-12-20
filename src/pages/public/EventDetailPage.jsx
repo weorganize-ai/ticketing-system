@@ -6,6 +6,7 @@ import { Notice, Field } from "../../components/ui.jsx";
 import Turnstile, { useTurnstile } from "../../components/Turnstile.jsx";
 import Poster from "../../components/Poster.jsx";
 import ExperienceIcon from "../../components/ExperienceIcon.jsx";
+import TicketRecovery from "./TicketRecovery.jsx";
 
 const SINGULAR_TICKET_NAMES = new Map([
   ["adults", "Adult"], ["children", "Child"], ["infants", "Infant"],
@@ -148,6 +149,7 @@ function EventBooking({ slug }) {
             <div className="booking-help-icon"><ExperienceIcon name="phone" /></div>
             <div><h3>Questions about this event?</h3><p>Ask the organizer about venue access, booking arrangements or changes.</p><Link to={`/contact?${contactParams}`}>Contact organizer <ExperienceIcon name="arrow" /></Link></div>
           </section>
+          <TicketRecovery event={event} contactHref={`/contact?${contactParams}`} />
         </div>
 
         <form id="booking-form" className="card public-ticket-form booking-form" onSubmit={submit} onInvalid={() => setShowGuestErrors(true)}>

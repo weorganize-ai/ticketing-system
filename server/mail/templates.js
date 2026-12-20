@@ -42,6 +42,18 @@ export function bookingEmail(order, event, tickets) {
   });
 }
 
+export function ticketRecoveryEmail(to, event, code) {
+  return renderEmail("booking", to, {
+    subject: `Your ticket recovery code · ${event.title}`,
+    preview: "Enter the verification code on the event page to recover your tickets.",
+    status: "Ticket recovery",
+    paragraphs: ["Enter this code in the Find my tickets window to receive new ticket links and booking PINs."],
+    detailsTitle: "Verification",
+    details: [["Verification code", code], ["Event", event.title]],
+    note: "This code expires in 10 minutes and can be used once. Keep it private.",
+  });
+}
+
 export function organizationEmail(org, transition, to = org.contact_email) {
   const applicationDetails = [
     ["Organization", org.name],

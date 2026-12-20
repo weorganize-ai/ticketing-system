@@ -7,9 +7,13 @@ const eventDate = new Intl.DateTimeFormat("en-GB", {
   year: "2-digit",
 });
 
+export function eventInitials(title) {
+  const words = title.normalize("NFKD").replace(/\p{M}/gu, "").match(/[\p{L}\p{N}]+/gu) || [];
+  return words.map((word) => [...word][0]).join("").toUpperCase() || "EVT";
+}
+
 function referenceParts(event) {
-  const words = event.title.normalize("NFKD").replace(/\p{M}/gu, "").match(/[\p{L}\p{N}]+/gu) || [];
-  const initials = words.map((word) => [...word][0]).join("").toUpperCase() || "EVT";
+  const initials = eventInitials(event.title);
   const date = eventDate.format(event.event_date).replaceAll("/", "-");
   return { initials, date, digits: Math.max(4, String(event.capacity).length) };
 }
@@ -97,11 +101,8 @@ async function backfillTicketReferences(client) {
   );
 }
 
-export async function upgradeTickets(pool) {
-  const client = await pool.connect();
-  try {
-    await client.query("BEGIN");
-    await client.query(`
+export async function upgradeTicketsInTransaction(client) {
+  await client.query(`
       ALTER TABLE events ADD COLUMN IF NOT EXISTS last_ticket_number INTEGER NOT NULL DEFAULT 0;
       ALTER TABLE tickets
         ADD COLUMN IF NOT EXISTS admission_token TEXT NOT NULL DEFAULT ('T1.' || gen_random_uuid()::text),
@@ -112,7 +113,14 @@ export async function upgradeTickets(pool) {
       CREATE UNIQUE INDEX IF NOT EXISTS idx_tickets_ticket_number ON tickets(ticket_number);
       CREATE UNIQUE INDEX IF NOT EXISTS idx_tickets_event_seat ON tickets(event_id, seat_number);
     `);
-    await backfillTicketReferences(client);
+  await backfillTicketReferences(client);
+}
+
+export async function upgradeTickets(pool) {
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    await upgradeTicketsInTransaction(client);
     await client.query("COMMIT");
   } catch (error) {
     await client.query("ROLLBACK");

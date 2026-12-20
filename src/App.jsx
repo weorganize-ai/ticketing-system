@@ -72,9 +72,9 @@ export default function App() {
           <strong>Can't reach the API server.</strong>
           <p style={{ margin: "var(--sp-2) 0 0" }}>{error}</p>
           <p style={{ margin: "var(--sp-2) 0 0" }}>
-            Start it with <code>npm run server</code> (or <code>npm run dev:all</code> to run
-            the web app and API together), and make sure PostgreSQL is running.
+            {import.meta.env.DEV ? <>Start it with <code>npm run server</code> or <code>npm run dev:all</code>, and make sure PostgreSQL is running.</> : "The service is temporarily unavailable. Please try again shortly."}
           </p>
+          <button type="button" className="btn btn-secondary btn-sm" style={{ marginTop: "var(--sp-3)" }} onClick={() => window.location.reload()}>Try again</button>
         </Notice>
       </Splash>
     );

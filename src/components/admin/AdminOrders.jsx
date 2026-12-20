@@ -41,7 +41,7 @@ export default function AdminOrders() {
     (channel === "all" || order.channel === channel) &&
     (!eventId || (activeEvent && order.eventId === activeEvent.id)) &&
     (
-      matchesSearch(query, order.id, order.buyerName, order.buyerEmail, eventFor(order.eventId)?.title, orgFor(order.orgId)?.name) ||
+      matchesSearch(query, order.reference, order.id, order.buyerName, order.buyerEmail, eventFor(order.eventId)?.title, orgFor(order.orgId)?.name) ||
       ticketsByOrder.get(order.id)?.some((ticket) => matchesSearch(query, ticket.id, ticket.reference))
     )
   ));
@@ -67,7 +67,7 @@ export default function AdminOrders() {
 
   function exportOrders() {
     downloadCsv("ticketing-orders.csv", ["Order ID", "Customer", "Email", "Event", "Organization", "Tickets", "Total USD", "Status", "Test payment", "Channel", "Booked"], filtered.map((order) => [
-      order.id, order.buyerName, order.buyerEmail, eventFor(order.eventId)?.title, orgFor(order.orgId)?.name, orderQuantity(order), order.totalCents / 100, order.status, order.isTest ? "Yes" : "No", order.channel, order.createdAt,
+      order.reference ?? order.id, order.buyerName, order.buyerEmail, eventFor(order.eventId)?.title, orgFor(order.orgId)?.name, orderQuantity(order), order.totalCents / 100, order.status, order.isTest ? "Yes" : "No", order.channel, order.createdAt,
     ]));
   }
 
@@ -86,7 +86,7 @@ export default function AdminOrders() {
       </div>
       <AdminPanel title="Booking history" description="Select an order to inspect its ticket details.">
         <div className="admin-toolbar">
-          <AdminSearch value={query} onChange={setQuery} placeholder="Search customer, event or ticket ID" label="Search orders" />
+          <AdminSearch value={query} onChange={setQuery} placeholder="Search orders, customers or tickets" label="Search orders" />
           <select aria-label="Order status" value={status} onChange={(event) => setStatus(event.target.value)}><option value="all">All statuses</option>{["paid", "pending", "cancelled", "refunded"].map((item) => <option key={item} value={item}>{item[0].toUpperCase() + item.slice(1)}</option>)}</select>
           <select aria-label="Sales channel" value={channel} onChange={(event) => setChannel(event.target.value)}><option value="all">All channels</option><option value="online">Online</option><option value="door">At the door</option></select>
           {platform && <select aria-label="Filter by organization" value={orgId} onChange={(event) => setOrganization(event.target.value)}><option value="">All organizations</option>{db.organizations.map((organization) => <option key={organization.id} value={organization.id}>{organization.name}</option>)}</select>}
@@ -99,7 +99,7 @@ export default function AdminOrders() {
         </div>
         <AdminTable rows={filtered} empty={eventId && !activeEvent ? "This event is unavailable." : "No matching bookings."} resetKey={[query, status, channel, eventId, orgId, period].join("|")} columns={[
           { key: "buyer", label: "Customer", sortValue: (order) => order.buyerName, render: (order) => <div className="admin-identity"><AdminAvatar name={order.buyerName} /><div><strong className="admin-identity-title">{order.buyerName}</strong><span className="admin-identity-subtitle">{order.buyerEmail}</span></div></div> },
-          { key: "event", label: "Event", sortValue: (order) => eventFor(order.eventId)?.title, render: (order) => <><strong>{eventFor(order.eventId)?.title || "Event"}</strong>{platform && <span className="admin-identity-subtitle">{orgFor(order.orgId)?.name}</span>}</> },
+          { key: "event", label: "Event", sortValue: (order) => eventFor(order.eventId)?.title, render: (order) => <><strong>{eventFor(order.eventId)?.title || "Event"}</strong>{platform && <span className="admin-identity-subtitle">{orgFor(order.orgId)?.name}</span>}<span className="admin-identity-subtitle">{order.reference ?? order.id}</span></> },
           { key: "tickets", label: "Tickets", sortValue: orderQuantity, render: orderQuantity },
           { key: "total", label: "Total", sortValue: (order) => order.totalCents, render: (order) => <strong>{money(order.totalCents)}</strong> },
           { key: "status", label: "Status", sortValue: (order) => order.status, render: (order) => order.isTest ? <span className="badge badge-warning">Test payment</span> : <StatusBadge status={order.status} /> },
@@ -137,7 +137,7 @@ function OrderDetails({ order, event, organization, tickets, tiers, onClose }) {
   }
 
   return (
-    <AdminDialog title="Order details" subtitle={`Booking ${order.id}`} icon="orders" size="wide" onClose={onClose}>
+    <AdminDialog title="Order details" subtitle={`Booking ${order.reference ?? order.id}`} icon="orders" size="wide" onClose={onClose}>
       <div className="admin-order-modal">
         <div className="admin-order-event">
           {event ? <AdminEventIdentity event={event} /> : <div className="admin-identity"><span className="admin-metric-icon metric-green"><AdminIcon name="ticket" /></span><strong>Event booking</strong></div>}

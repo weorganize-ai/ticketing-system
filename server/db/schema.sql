@@ -5,6 +5,9 @@
 DROP TABLE IF EXISTS tickets        CASCADE;
 DROP TABLE IF EXISTS stripe_checkout_carts CASCADE;
 DROP TABLE IF EXISTS email_outbox CASCADE;
+DROP TABLE IF EXISTS ticketing_migrations CASCADE;
+DROP TABLE IF EXISTS ticketing_rate_limits CASCADE;
+DROP TABLE IF EXISTS ticket_recovery CASCADE;
 DROP TABLE IF EXISTS "session" CASCADE;
 DROP TABLE IF EXISTS order_items     CASCADE;
 DROP TABLE IF EXISTS orders          CASCADE;
@@ -68,6 +71,7 @@ CREATE TABLE events (
                  CHECK (status IN ('draft', 'published', 'cancelled')),
   capacity     INTEGER NOT NULL DEFAULT 0 CHECK (capacity >= 0),
   last_ticket_number INTEGER NOT NULL DEFAULT 0,
+  last_order_number BIGINT NOT NULL DEFAULT 0,
   cover_color  TEXT NOT NULL DEFAULT '#2b2a24',
   created_at   TIMESTAMPTZ NOT NULL DEFAULT now(),
   UNIQUE (org_id, slug)
@@ -102,6 +106,7 @@ CREATE INDEX idx_tiers_event ON ticket_tiers(event_id);
 -- ---------------------------------------------------------------------------
 CREATE TABLE orders (
   id           TEXT PRIMARY KEY,
+  order_number TEXT,
   event_id     TEXT NOT NULL REFERENCES events(id) ON DELETE CASCADE,
   org_id       TEXT NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
   buyer_name   TEXT NOT NULL,
@@ -122,6 +127,7 @@ CREATE TABLE orders (
 );
 CREATE INDEX idx_orders_org ON orders(org_id);
 CREATE INDEX idx_orders_event ON orders(event_id);
+CREATE UNIQUE INDEX idx_orders_number ON orders(order_number);
 CREATE UNIQUE INDEX idx_orders_access_digest ON orders(access_digest);
 
 -- Pending Stripe checkout details. The attendee list is retained here until

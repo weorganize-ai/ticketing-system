@@ -1,22 +1,67 @@
 # Deployment
 
-## Why the Vercel error happened
+## Vercel (frontend and API in one project)
 
-The browser showed **"Can't reach the API server. Failed to fetch."** because the
-Vite frontend was deployed to Vercel, but the Express/PostgreSQL API was not
-running there. The client's API base URL also defaulted to
-`http://localhost:4000`, so the deployed site tried to call a server on the
-visitor's own machine, which does not exist.
+The original Vercel deployment contained only the Vite frontend, so `/api/state`
+and `/api/health` returned 404. The project now includes `vercel.json` and
+`api/index.js`, which forward API requests to the exported Express app while
+Vercel serves the React build and its direct navigation URLs. PostgreSQL stores
+sessions, booking data, security counters and queued emails. Database upgrades
+are additive and run once per migration version.
 
-This app is **stateful**: it uses server sessions, a CSRF double-submit cookie, a
-background email worker, on-the-fly image processing (`sharp`), and a raw-body
-Stripe webhook. That fits an **always-on Node service** far better than Vercel's
-serverless functions (where the email worker would not run and cold starts break
-long-lived state). The recommended path below reflects that.
+### Vercel project settings
+
+- Framework Preset: **Vite**.
+- Root Directory: repository root.
+- Build Command: `npm run build`.
+- Output Directory: `dist`.
+- Node.js version: 22.x or newer supported LTS.
+- Leave `VITE_API_URL` unset so requests use the same HTTPS origin.
+
+### Environment variables
+
+In Vercel's **Settings → Environment Variables**, configure the server-side
+settings for Production and Preview as applicable. The local `.env` is ignored
+by Git and its values are not transferred automatically.
+
+| Variable | Value |
+|---|---|
+| `DATABASE_URL` | Supabase **Connect → Transaction pooler** connection URI (port 6543). URL-encode the database password. The shared pooler supports IPv4 serverless connections. |
+| `SESSION_SECRET` | A long, random secret configured consistently across function instances. |
+| `APP_PUBLIC_URL` | Your public HTTPS website origin, for example `https://ticketing-system-tan-omega.vercel.app`. Vercel's production URL is the fallback when this is unset. |
+| `TURNSTILE_SITE_KEY`, `TURNSTILE_SECRET_KEY` | Your Cloudflare keys, with the Vercel website hostname allowed in Cloudflare. |
+| `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET` | Stripe credentials and the signing secret for `/api/stripe/webhook`. |
+| `EMAIL_HOST`, `EMAIL_PORT`, `EMAIL_USER*`, `EMAIL_PASS*`, `EMAIL_RECEIVER` | Existing SMTP accounts and support address. Use server-side environment variables. |
+| `CRON_SECRET` | A random secret for the scheduled outbox and session maintenance endpoint. |
+| `NODEJS_HELPERS` | `0`, so Express can parse the original HTTP request body and verify Stripe signatures. Also configured in `vercel.json`. |
+
+`ENABLE_TEST_PAYMENT`, `AUTH_DEMO_ENABLED`, and `TURNSTILE_SKIP` are local
+development settings. Hosted preview and production functions enforce the
+production security settings. The API starts the email outbox after requests
+using Vercel's background-task API. A daily scheduled request also retries
+pending messages. Set `CRON_SECRET` to enable that protected endpoint.
+
+Use the existing initialized Supabase database. **Do not run `npm run db:init`**
+against a database containing tickets or orders because that command resets
+the schema and demo data.
+
+After deploying the updated code, verify:
+
+- `https://your-domain/api/health` returns `{"ok":true}`.
+- `https://your-domain/api/state` returns JSON with the public event directory.
+- Opening `/events`, `/login`, or a ticket link directly works after refresh.
+
+If health returns 503, inspect the Vercel function runtime logs and confirm
+`DATABASE_URL`, `SESSION_SECRET` and the Supabase pooler connection. If it returns
+404, confirm the deployment includes `api/index.js` and `vercel.json`.
+
+Vercel references: [Vite deployment](https://vercel.com/docs/frameworks/frontend/vite),
+[Node.js Functions](https://vercel.com/docs/functions/runtimes/node-js), and
+[Supabase connection methods](https://supabase.com/docs/guides/database/connecting-to-postgres).
 
 ---
 
-## Recommended: one always-on Node service (API + frontend together)
+## Alternative: one always-on Node service (API + frontend together)
 
 The server now serves the built `dist/` folder itself, so one process hosts both
 the React app and the API on a single origin — no CORS, same-site cookies, every

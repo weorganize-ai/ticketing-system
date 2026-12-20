@@ -4,12 +4,11 @@ import { useAuth } from "../context/AuthContext.jsx";
 import { useData } from "../context/DataContext.jsx";
 import { matchesSearch } from "../lib/adminData.js";
 import AdminIcon from "./admin/AdminIcon.jsx";
-import { AdminAvatar } from "./admin/AdminUI.jsx";
 import AdminAccountMenu from "./admin/AdminAccountMenu.jsx";
 import "../admin.css";
 
 export default function DashboardLayout({ title, context, nav }) {
-  const { user, org, signOut } = useAuth();
+  const { user, org } = useAuth();
   const { db, refresh } = useData();
   const { pathname, search } = useLocation();
   const navigate = useNavigate();
@@ -89,11 +88,6 @@ export default function DashboardLayout({ title, context, nav }) {
             </div>
           ))}
         </nav>
-        <div className="admin-sidebar-bottom">
-          <Link to="/events" className="admin-nav-link" title="View public website"><AdminIcon name="external" /><span className="admin-nav-text">View public website</span></Link>
-          <div className="admin-sidebar-account"><AdminAvatar name={user?.name} /><div><strong>{user?.name}</strong><span>{isPlatform ? "Platform admin" : "Organizer"}</span></div></div>
-          <button type="button" className="admin-nav-link admin-signout" onClick={signOut} title="Sign out"><AdminIcon name="logout" /><span className="admin-nav-text">Sign out</span></button>
-        </div>
       </aside>
       <div className="admin-main">
         <header className="admin-topbar">
@@ -111,7 +105,7 @@ export default function DashboardLayout({ title, context, nav }) {
               </div>}
             </form>
             <button type="button" className="admin-icon-button admin-refresh" title="Refresh data" aria-label="Refresh data" disabled={refreshing} onClick={refreshDashboard}><AdminIcon name="refresh" className={refreshing ? "admin-spinning" : ""} /></button>
-            <Link to="/events" className="admin-topbar-public btn btn-secondary btn-sm">Public site <AdminIcon name="external" /></Link>
+            <Link to="/events" className="admin-topbar-public btn btn-secondary btn-sm" aria-label="Public site"><span>Public site</span><AdminIcon name="external" /></Link>
             <AdminAccountMenu />
           </div>
         </header>

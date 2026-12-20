@@ -17,13 +17,11 @@ export async function queueEmail(db, message, key = null) {
     ON CONFLICT (delivery_key) DO NOTHING`, [randomUUID(), key, JSON.stringify(message)]);
 }
 
-export function startEmailWorker(db) {
+export async function drainEmailOutbox(db, limit = 4) {
   if (!mailEnabled) return;
-  let running = false;
-  async function processQueue() {
-    if (running) return;
-    running = true;
-    try {
+  const deadline = Date.now() + 20_000;
+  try {
+    for (let i = 0; i < limit && Date.now() < deadline; i++) {
       const { rows } = await db.query(`UPDATE email_outbox SET attempts = attempts + 1, next_attempt = now() + interval '2 minutes'
         WHERE id = (SELECT id FROM email_outbox WHERE sent_at IS NULL AND failed_at IS NULL AND next_attempt <= now()
           ORDER BY next_attempt LIMIT 1 FOR UPDATE SKIP LOCKED) RETURNING *`);
@@ -38,11 +36,20 @@ export function startEmailWorker(db) {
         await db.query(`UPDATE email_outbox SET next_attempt=now()+$2*interval '1 minute',
           failed_at=CASE WHEN $3 THEN now() END WHERE id=$1`, [job.id, 2 ** job.attempts, permanent]);
       }
-    } catch (error) {
-      console.error("Ticketing email queue error", error.code || error.name);
-    } finally {
-      running = false;
     }
+  } catch (error) {
+    console.error("Ticketing email queue error", error.code || error.name);
+  }
+}
+
+export function startEmailWorker(db) {
+  if (!mailEnabled) return;
+  let running = false;
+  async function processQueue() {
+    if (running) return;
+    running = true;
+    try { await drainEmailOutbox(db, 1); }
+    finally { running = false; }
   }
   setInterval(processQueue, 1500).unref();
 }

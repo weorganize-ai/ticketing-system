@@ -36,7 +36,11 @@ export function validEmail(value) {
 }
 
 export function publicLink(path) {
-  const base = process.env.APP_PUBLIC_URL || (process.env.NODE_ENV !== "production" ? "http://localhost:5173" : "");
+  const vercelHost = process.env.VERCEL_PROJECT_PRODUCTION_URL || process.env.VERCEL_URL;
+  const fallback = process.env.VERCEL === "1" && vercelHost ? `https://${vercelHost}` : process.env.NODE_ENV !== "production" ? "http://localhost:5173" : "";
+  const configured = process.env.APP_PUBLIC_URL?.trim();
+  const localUrl = /^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])(?:[:/]|$)/i;
+  const base = configured && !(process.env.VERCEL === "1" && process.env.NODE_ENV === "production" && localUrl.test(configured)) ? configured : fallback;
   const url = new URL(base);
   if (process.env.NODE_ENV === "production" && url.protocol !== "https:") throw new Error("Set APP_PUBLIC_URL to the public HTTPS website.");
   return new URL(path, url).href;
