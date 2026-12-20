@@ -15,20 +15,22 @@ export default function OrganizerDoors() {
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState("all");
   const [error, setError] = useState(null);
+  const [formError, setFormError] = useState(null);
   const [busy, setBusy] = useState(false);
   const [created, setCreated] = useState(null);
   const filtered = pins.filter((pin) => pin.label.toLowerCase().includes(query.trim().toLowerCase()) && (filter === "all" || pin.active === (filter === "active")));
 
   async function add(event) {
     event.preventDefault();
-    setError(null);
-    if (!form.label.trim() || !/^\d{4,8}$/.test(form.pin)) { setError("Enter a door name and a PIN containing 4–8 digits."); return; }
+    if (busy) return;
+    setFormError(null);
+    if (!form.label.trim() || !/^\d{4,8}$/.test(form.pin)) { setFormError("Enter a door name and a PIN containing 4–8 digits."); return; }
     setBusy(true);
     try {
       const door = await actions.createDoorPin({ orgId: org.id, label: form.label.trim(), pin: form.pin });
       setCreated({ label: door.label, pin: form.pin });
       setForm({ label: "", pin: "" });
-    } catch (err) { setError(err.message); }
+    } catch (err) { setFormError(err.message); }
     finally { setBusy(false); }
   }
 
@@ -60,8 +62,9 @@ export default function OrganizerDoors() {
         </AdminPanel>
         <AdminPanel title="Add door PIN" description="Create access for a new entrance.">
           <form className="admin-form-panel" onSubmit={add}>
-            <Field label="Door name" htmlFor="door-name"><input required id="door-name" value={form.label} onChange={(event) => setForm({ ...form, label: event.target.value })} placeholder="Main Door" /></Field>
-            <Field label="PIN" htmlFor="door-pin" hint="Enter 4–8 digits"><input required id="door-pin" inputMode="numeric" maxLength={8} value={form.pin} onChange={(event) => setForm({ ...form, pin: event.target.value.replace(/\D/g, "") })} placeholder="Enter PIN" /></Field>
+            <Field label="Door name" htmlFor="door-name"><input required id="door-name" maxLength={120} value={form.label} onChange={(event) => setForm({ ...form, label: event.target.value })} placeholder="Main Door" /></Field>
+            <Field label="PIN" htmlFor="door-pin" hint="Enter 4–8 digits" validate={(value) => /^\d{4,8}$/.test(value) ? "" : "Enter a PIN containing 4–8 digits."}><input required id="door-pin" inputMode="numeric" pattern="[0-9]{4,8}" minLength={4} maxLength={8} value={form.pin} onChange={(event) => setForm({ ...form, pin: event.target.value.replace(/\D/g, "") })} placeholder="Enter PIN" /></Field>
+            {formError && <Notice kind="error">{formError}</Notice>}
             <button className="btn btn-primary btn-block" disabled={busy}><AdminIcon name="plus" /> Add door</button>
             {created && (
               <div role="status" className="door-pin-created">

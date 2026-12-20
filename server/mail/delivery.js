@@ -5,6 +5,8 @@ import { randomUUID } from "node:crypto";
 import { join } from "node:path";
 import dotenv from "dotenv";
 import nodemailer from "nodemailer";
+import { validEmail } from "../../src/lib/formValidation.js";
+export { validEmail } from "../../src/lib/formValidation.js";
 
 const reference = process.env.EMAIL_ENV_FILE ? dotenv.parse(readFileSync(process.env.EMAIL_ENV_FILE)) : {};
 const setting = (key) => process.env[key]?.trim() || reference[key]?.trim() || "";
@@ -29,11 +31,6 @@ const defaultSender = senders.find(Boolean);
 
 export const mailEnabled = Boolean(capture || defaultSender);
 export const supportRecipient = setting("EMAIL_RECEIVER").split(",").map((address) => address.trim()).find(validEmail) || "";
-
-export function validEmail(value) {
-  return typeof value === "string" && value.length <= 254 &&
-    /^[a-z\d.!#$%&'*+/=?^_`{|}~-]+@(?:[a-z\d](?:[a-z\d-]*[a-z\d])?\.)+[a-z\d-]+$/i.test(value);
-}
 
 export function publicLink(path) {
   const vercelHost = process.env.VERCEL_PROJECT_PRODUCTION_URL || process.env.VERCEL_URL;

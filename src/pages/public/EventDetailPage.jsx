@@ -2,7 +2,7 @@ import { useMemo, useState } from "react";
 import { useParams, useNavigate, Link } from "react-router-dom";
 import { useData } from "../../context/DataContext.jsx";
 import { money, fullDate, timeOnly } from "../../lib/format.js";
-import { Notice, Field } from "../../components/ui.jsx";
+import { Notice, Field, RequiredMark } from "../../components/ui.jsx";
 import Turnstile, { useTurnstile } from "../../components/Turnstile.jsx";
 import Poster from "../../components/Poster.jsx";
 import ExperienceIcon from "../../components/ExperienceIcon.jsx";
@@ -85,7 +85,7 @@ function EventBooking({ slug }) {
     if (totalSeats === 0) return setErr("Choose at least one ticket.");
     if (!buyer.name.trim() || !buyer.email.trim())
       return setErr("Enter your name and email.");
-    const missing = guestFields.find((guest) => !guestValue(guest).trim());
+    const missing = guestFields.find((guest) => !guestValue(guest).trim() || guestValue(guest).length > 120);
     if (missing) {
       document.getElementById(missing.id)?.focus();
       return setErr("Enter a name for every selected ticket.");
@@ -159,7 +159,7 @@ function EventBooking({ slug }) {
             <p>Choose your ticket type and complete your booking.</p>
           </div>
           <section className="booking-form-section">
-            <h3><span className="booking-step-number">1</span> Select tickets</h3>
+            <h3><span className="booking-step-number">1</span><span>Select tickets<RequiredMark /></span></h3>
             {tiers.length === 0 && <p className="muted">Tickets are currently unavailable for this event.</p>}
             {tiers.map((t) => {
               const remaining = left(t);
@@ -188,10 +188,10 @@ function EventBooking({ slug }) {
           <section className="booking-form-section booking-buyer">
             <h3><span className="booking-step-number">2</span> Your details</h3>
             <Field label="Your name" htmlFor="bn">
-              <input id="bn" required autoComplete="name" value={buyer.name} onChange={(e) => setBuyer({ ...buyer, name: e.target.value })} placeholder="Full name" />
+              <input id="bn" required maxLength={120} autoComplete="name" value={buyer.name} onChange={(e) => setBuyer({ ...buyer, name: e.target.value })} placeholder="Full name" />
             </Field>
             <Field label="Email address" htmlFor="be" hint="Used to identify your booking.">
-              <input id="be" type="email" required autoComplete="email" value={buyer.email} onChange={(e) => setBuyer({ ...buyer, email: e.target.value })} placeholder="you@example.com" />
+              <input id="be" type="email" required maxLength={254} autoComplete="email" value={buyer.email} onChange={(e) => setBuyer({ ...buyer, email: e.target.value })} placeholder="you@example.com" />
             </Field>
           </section>
           <section className="booking-form-section booking-guests" aria-labelledby="booking-guests-heading">
@@ -212,11 +212,12 @@ function EventBooking({ slug }) {
                     const invalid = (showGuestErrors || touchedGuests[guest.id]) && !value.trim();
                     return (
                       <div className="field booking-guest-field" key={guest.id}>
-                        <label htmlFor={guest.id}>{guest.label}</label>
+                        <label htmlFor={guest.id}>{guest.label}<RequiredMark /></label>
                         <input
                           id={guest.id}
                           value={value}
                           aria-required="true"
+                          maxLength={120}
                           readOnly={useBuyer}
                           placeholder={useBuyer ? "Your name from above" : "Full name"}
                           autoComplete="off"

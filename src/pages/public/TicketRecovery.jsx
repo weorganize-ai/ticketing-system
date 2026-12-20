@@ -81,7 +81,7 @@ function RecoveryDialog({ event, contactHref, onClose }) {
           {challengeId ? <>
             <p>If there’s an eligible booking, a six-digit code is on its way to <strong>{email.trim()}</strong>. Enter it within 10 minutes.</p>
             <Field label="Verification code" htmlFor={`${formId}-code`}>
-              <input id={`${formId}-code`} ref={codeInput} type="text" inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" maxLength={6} required value={code} onChange={(event) => setCode(event.target.value.replace(/\D/g, ""))} />
+              <input id={`${formId}-code`} ref={codeInput} type="text" inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" minLength={6} maxLength={6} required value={code} onChange={(event) => setCode(event.target.value.replace(/\D/g, ""))} placeholder="Enter 6-digit code" />
             </Field>
             <div className="booking-recovery-links">
               <button type="button" disabled={busy || cooldown || !verification.ready} onClick={() => submit(false)}>Resend code</button>

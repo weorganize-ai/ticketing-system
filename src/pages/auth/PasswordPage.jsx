@@ -69,7 +69,7 @@ export default function PasswordPage({ reset = false }) {
               />
             ) : (
               <Field label="Account email" htmlFor="recovery-email">
-                <input id="recovery-email" type="email" autoComplete="email" maxLength={254} required value={email} onChange={(event) => setEmail(event.target.value)} />
+                <input id="recovery-email" type="email" autoComplete="email" maxLength={254} required value={email} onChange={(event) => setEmail(event.target.value)} placeholder="you@example.com" />
               </Field>
             )}
             <Turnstile {...verification.widgetProps} />

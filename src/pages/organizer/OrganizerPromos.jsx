@@ -5,6 +5,7 @@ import { Field, Notice } from "../../components/ui.jsx";
 import { AdminMetric, AdminPageHeader, AdminPanel, AdminProgress, AdminSearch } from "../../components/admin/AdminUI.jsx";
 import AdminTable from "../../components/admin/AdminTable.jsx";
 import AdminIcon from "../../components/admin/AdminIcon.jsx";
+import { MAX_INTEGER, validPromoCode } from "../../lib/formValidation.js";
 
 export default function OrganizerPromos() {
   const { org } = useAuth();
@@ -14,16 +15,18 @@ export default function OrganizerPromos() {
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState("all");
   const [error, setError] = useState(null);
+  const [formError, setFormError] = useState(null);
   const [busy, setBusy] = useState(false);
   const filtered = promos.filter((promo) => promo.code.toLowerCase().includes(query.trim().toLowerCase()) && (filter === "all" || promo.active === (filter === "active")));
 
   async function add(event) {
     event.preventDefault();
-    setError(null); setBusy(true);
+    if (busy) return;
+    setFormError(null); setBusy(true);
     try {
       await actions.createPromo({ orgId: org.id, code: form.code.trim().toUpperCase(), percentOff: Number(form.percentOff), maxUses: Number(form.maxUses) });
       setForm({ code: "", percentOff: 10, maxUses: 100 });
-    } catch (err) { setError(err.message); }
+    } catch (err) { setFormError(err.message); }
     finally { setBusy(false); }
   }
 
@@ -56,9 +59,10 @@ export default function OrganizerPromos() {
         </AdminPanel>
         <AdminPanel title="Create promo code" description="Set a discount and redemption limit.">
           <form className="admin-form-panel" onSubmit={add}>
-            <Field label="Code" htmlFor="promo-code"><input required id="promo-code" value={form.code} onChange={(event) => setForm({ ...form, code: event.target.value.toUpperCase() })} placeholder="EARLYBIRD" /></Field>
-            <Field label="Percent off" htmlFor="promo-percent"><input required id="promo-percent" type="number" min="1" max="100" value={form.percentOff} onChange={(event) => setForm({ ...form, percentOff: event.target.value })} /></Field>
-            <Field label="Max uses" htmlFor="promo-uses" hint="0 allows unlimited uses"><input required id="promo-uses" type="number" min="0" value={form.maxUses} onChange={(event) => setForm({ ...form, maxUses: event.target.value })} /></Field>
+            <Field label="Code" htmlFor="promo-code" validate={(value) => validPromoCode(value.trim()) ? "" : "Use letters, numbers, underscores or dashes."}><input required id="promo-code" maxLength={60} value={form.code} onChange={(event) => setForm({ ...form, code: event.target.value.toUpperCase() })} placeholder="EARLYBIRD" /></Field>
+            <Field label="Percent off" htmlFor="promo-percent"><input required id="promo-percent" type="number" min="1" max="100" value={form.percentOff} onChange={(event) => setForm({ ...form, percentOff: event.target.value })} placeholder="10" /></Field>
+            <Field label="Max uses" htmlFor="promo-uses" hint="0 allows unlimited uses"><input required id="promo-uses" type="number" min="0" max={MAX_INTEGER} value={form.maxUses} onChange={(event) => setForm({ ...form, maxUses: event.target.value })} placeholder="0" /></Field>
+            {formError && <Notice kind="error">{formError}</Notice>}
             <button className="btn btn-primary btn-block" disabled={busy}><AdminIcon name="plus" /> Create code</button>
           </form>
         </AdminPanel>

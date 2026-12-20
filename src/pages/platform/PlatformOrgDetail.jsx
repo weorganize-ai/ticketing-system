@@ -44,7 +44,7 @@ export default function PlatformOrgDetail() {
         <AdminPanel title="Organization profile">
           <div className="admin-org-profile"><AdminAvatar name={org.name} /><div><strong>{org.name}</strong><p>{org.description || "No description provided."}</p></div></div>
         </AdminPanel>
-        <AdminPanel title="Contact & registration"><dl className="admin-detail-dl"><dt>Slug</dt><dd>/{org.slug}</dd><dt>Email</dt><dd>{org.contactEmail || "—"}</dd><dt>Website</dt><dd>{/^https?:\/\//i.test(org.website) ? <a href={org.website} target="_blank" rel="noreferrer">{org.website}</a> : org.website || "—"}</dd><dt>Joined</dt><dd>{dateTime(org.createdAt)}</dd></dl></AdminPanel>
+        <AdminPanel title="Contact & registration"><dl className="admin-detail-dl"><dt>Slug</dt><dd>/{org.slug}</dd><dt>Email</dt><dd>{org.contactEmail || "—"}</dd><dt>Contact number</dt><dd>{org.contactPhone ? <a href={`tel:${org.contactPhone.replace(/[^+\d]/g, "")}`}>{org.contactPhone}</a> : "—"}</dd><dt>Website</dt><dd>{/^https?:\/\//i.test(org.website) ? <a href={org.website} target="_blank" rel="noreferrer">{org.website}</a> : org.website || "—"}</dd><dt>Joined</dt><dd>{dateTime(org.createdAt)}</dd></dl></AdminPanel>
       </div>
       <AdminPanel title="Event portfolio" className="admin-section-gap">
         <AdminTable rows={events} columns={[

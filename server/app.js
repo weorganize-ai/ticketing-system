@@ -20,6 +20,8 @@ import { globalLimiter, strictLimiter, checkinLimiter, doorUnlockLimiter } from 
 import { requireTurnstile } from "./security/turnstile.js";
 import { accounts, accountRoute, currentUser, demoSignInEnabled, hashAccountPassword } from "./security/accounts.js";
 import { newPasswordProblem } from "../src/lib/password.js";
+import { validContactPhone } from "../src/lib/contactPhone.js";
+import { MAX_DESCRIPTION_LENGTH, MAX_NAME_LENGTH, validEventDate, validInteger, validPromoCode, validSlug, validText, validWebsite } from "../src/lib/formValidation.js";
 import { stripe, stripeEnabled } from "./security/stripe.js";
 import { newBookingAccess, newTicketAccess, bookingDigest, verifyBookingPin, bookingAccessStatus } from "./security/booking-access.js";
 import { mailEnabled, publicLink, supportRecipient, validEmail } from "./mail/delivery.js";
@@ -139,12 +141,13 @@ const slugify = (t) =>
     .trim()
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/^-+|-+$/g, "")
-    .slice(0, 60);
+    .slice(0, 60).replace(/-+$/g, "");
 
 // row -> camelCase mappers
-const mapOrg = (r) => ({
+const mapOrg = (r, includeContactPhone = false) => ({
   id: r.id, name: r.name, slug: r.slug, description: r.description,
   contactEmail: r.contact_email, website: r.website, status: r.status,
+  ...(includeContactPhone && { contactPhone: r.contact_phone || "" }),
   createdAt: r.created_at,
 });
 const mapUser = (r) => ({ id: r.id, email: r.email, name: r.name, role: r.role, orgId: r.org_id });
@@ -176,7 +179,15 @@ const mapPin = (r) => ({ id: r.id, orgId: r.org_id, label: r.label, active: r.ac
 const wrap = (fn) => (req, res) =>
   Promise.resolve(fn(req, res)).catch((err) => {
     console.error("Ticketing API request failed", req.path, err.code || err.name);
-    res.status(err.code === "TICKETS_UNAVAILABLE" ? 409 : 400).json({ error: err.message, ...(err.code === "TICKETS_UNAVAILABLE" && { code: err.code }) });
+    const message = {
+      23505: "A record with those details already exists.",
+      23503: "The selected record does not exist or is in use.",
+      23514: "A value is outside its allowed range.",
+      "22P02": "Enter valid values for all fields.",
+      "22003": "A number is outside its allowed range.",
+      "22007": "Enter a valid date and time.",
+    }[err.code] || err.message;
+    res.status(err.code === "TICKETS_UNAVAILABLE" ? 409 : 400).json({ error: message, ...(err.code === "TICKETS_UNAVAILABLE" && { code: err.code }) });
   });
 
 app.use("/api/auth", accounts);
@@ -242,7 +253,7 @@ app.get(
     });
 
     res.json({
-      organizations: orgs.rows.map(mapOrg),
+      organizations: orgs.rows.map((org) => mapOrg(org, management[0] || management[1] === org.id)),
       users: users.rows.map(mapUser),
       events: events.rows.map(mapEvent),
       tiers: tiers.rows.map(mapTier),
@@ -523,23 +534,28 @@ app.post(
   wrap(async (req, res) => {
     const { name, slug, description, website } = req.body;
     const contactEmail = typeof req.body.contactEmail === "string" ? req.body.contactEmail.toLowerCase().trim() : "";
-    if (!name) throw new Error("name is required");
+    const contactPhone = typeof req.body.contactPhone === "string" ? req.body.contactPhone.trim() : "";
+    if (!validText(name, MAX_NAME_LENGTH, true)) throw new Error("Enter an organization name of up to 120 characters.");
+    const s = slug || slugify(name);
+    if (!validSlug(s)) throw new Error("Enter a valid URL slug using lowercase letters, numbers and dashes.");
+    if (!validText(description, MAX_DESCRIPTION_LENGTH)) throw new Error("Description must contain at most 5000 characters.");
+    if (!validText(website, 2048) || !validWebsite(website?.trim())) throw new Error("Enter a valid http or https website URL.");
     if (!validEmail(contactEmail)) throw new Error("Enter a valid organizer contact email.");
+    if (!validContactPhone(contactPhone)) throw new Error("Enter a valid contact number with 7–15 digits.");
     const problem = newPasswordProblem(req.body.password);
     if (problem) return res.status(400).json({ error: problem });
     const passwordHash = await hashAccountPassword(req.body.password);
     const id = uid("org");
-    const s = slug || slugify(name);
     const org = await transact(async (client) => {
       const { rows: [created] } = await client.query(
-        `INSERT INTO organizations (id, name, slug, description, contact_email, website, status)
-         VALUES ($1,$2,$3,$4,$5,$6,'pending') RETURNING *`,
-        [id, name, s, description || "", contactEmail, website || ""]
+        `INSERT INTO organizations (id, name, slug, description, contact_email, contact_phone, website, status)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,'pending') RETURNING *`,
+        [id, name.trim(), s, description || "", contactEmail, contactPhone, website?.trim() || ""]
       );
       const member = await client.query(
         `INSERT INTO app_users (id, email, name, role, org_id, password_hash)
          VALUES ($1,$2,$3,'organizer',$4,$5) ON CONFLICT DO NOTHING`,
-        [uid("u"), contactEmail, `${name} Organizer`, id, passwordHash]
+        [uid("u"), contactEmail, `${name.trim()} Organizer`, id, passwordHash]
       );
       if (!member.rowCount) throw new Error("An account already uses that email address.");
       if (mailEnabled) {
@@ -549,8 +565,11 @@ app.post(
         }
       }
       return created;
+    }).catch((error) => {
+      if (error.code === "23505") throw new Error("This organization URL slug is already in use.");
+      throw error;
     });
-    res.json(mapOrg(org));
+    res.json(mapOrg(org, true));
   })
 );
 
@@ -558,6 +577,7 @@ app.patch(
   "/api/organizations/:id/status",
   manage(),
   wrap(async (req, res) => {
+    if (!["pending", "active", "inactive"].includes(req.body.status)) throw new Error("Choose a valid organization status.");
     await transact(async (client) => {
       const { rows: [org] } = await client.query(
         "UPDATE organizations SET status=$1 WHERE id=$2 AND status IS DISTINCT FROM $1 RETURNING *",
@@ -575,12 +595,12 @@ app.post(
   manage(bodyOwner),
   wrap(async (req, res) => {
     const b = req.body;
-    if (!validEmail(b.email) || !b.name || !["platform", "organizer", "door"].includes(b.role)) {
+    if (!validEmail(b.email) || !validText(b.name, 160, true) || !["platform", "organizer", "door"].includes(b.role)) {
       throw new Error("Name, valid email and role are required.");
     }
     if (req.actor.role !== "platform" && b.role === "platform") return res.sendStatus(403);
     if (b.role === "platform" && b.orgId) throw new Error("platform users have no organization");
-    if ((b.role === "organizer" || b.role === "door") && !b.orgId)
+    if ((b.role === "organizer" || b.role === "door") && !validText(b.orgId, 128, true))
       throw new Error("organizer and door users need an organization");
     const problem = newPasswordProblem(b.password);
     if (problem) return res.status(400).json({ error: problem });
@@ -589,7 +609,7 @@ app.post(
       const { rows: [created] } = await client.query(
         `INSERT INTO app_users (id, email, name, role, org_id, password_hash)
          VALUES ($1,$2,$3,$4,$5,$6) RETURNING id,email,name,role,org_id`,
-        [uid("u"), b.email.toLowerCase().trim(), b.name, b.role, b.orgId || null, passwordHash]
+        [uid("u"), b.email.toLowerCase().trim(), b.name.trim(), b.role, b.orgId || null, passwordHash]
       );
       if (mailEnabled) {
         if (created.org_id) {
@@ -600,7 +620,8 @@ app.post(
       }
       return created;
     }).catch((e) => {
-      if (e.code === "23505") throw new Error("a user with that email already exists");
+      if (e.code === "23505") throw new Error("A user with that email already exists.");
+      if (e.code === "23503") throw new Error("Choose an existing organization.");
       throw e;
     });
     res.json(mapUser(user));
@@ -613,7 +634,8 @@ app.patch(
   wrap(async (req, res) => {
     const b = req.body;
     if (req.actor.role !== "platform" && (b.role === "platform" || b.orgId !== req.actor.org_id)) return res.sendStatus(403);
-    if (!["platform", "organizer", "door"].includes(b.role) || (b.role !== "platform" && !b.orgId)) {
+    if (!validText(b.name, 160, true)) throw new Error("Enter a valid account name.");
+    if (!["platform", "organizer", "door"].includes(b.role) || (b.role !== "platform" && !validText(b.orgId, 128, true))) {
       return res.status(400).json({ error: "Choose a valid role and organization." });
     }
     const r = await query(
@@ -622,8 +644,13 @@ app.patch(
         reset_digest=CASE WHEN role IS DISTINCT FROM $2 OR org_id IS DISTINCT FROM $3 THEN NULL ELSE reset_digest END,
         reset_expires=CASE WHEN role IS DISTINCT FROM $2 OR org_id IS DISTINCT FROM $3 THEN NULL ELSE reset_expires END
         WHERE id=$4 RETURNING *`,
-      [b.name, b.role, b.role === "platform" ? null : b.orgId || null, req.params.id]
-    );
+      [b.name.trim(), b.role, b.role === "platform" ? null : b.orgId || null, req.params.id]
+    ).catch((error) => {
+      if (error.code === "23505") throw new Error("An account with this email already exists in the selected role or organization.");
+      if (error.code === "23503") throw new Error("Choose an existing organization.");
+      throw error;
+    });
+    if (!r.rowCount) return res.status(404).json({ error: "Account not found." });
     res.json(mapUser(r.rows[0]));
   })
 );
@@ -657,16 +684,26 @@ function eventContactFields(body, required = false) {
   const phone = typeof body.contactPhone === "string" ? body.contactPhone.trim() : null;
   if (
     (body.contactEmail !== undefined && email === null) ||
-    ((required || email) && (!email || email.length > 254 || !/^[^\s@<>?&]+@[^\s@<>?&]+\.[^\s@<>?&]+$/.test(email)))
+    ((required || email) && !validEmail(email))
   ) throw new Error("Enter a valid public contact email address.");
   if (
     (body.contactPhone !== undefined && phone === null) ||
-    ((required || phone) && (
-      !phone || phone.length > 40 || !/^\+?[\d ().-]+$/.test(phone) ||
-      !/^\d{7,15}$/.test(phone.replace(/\D/g, ""))
-    ))
+    ((required || phone) && !validContactPhone(phone))
   ) throw new Error("Enter a valid public contact phone number with 7–15 digits.");
   return { email, phone };
+}
+
+function validateEvent(body) {
+  if (!validText(body.title, MAX_NAME_LENGTH, true)) throw new Error("Enter an event title of up to 120 characters.");
+  if (!validEventDate(body.date)) throw new Error("Choose a valid date and time.");
+  if (!validText(body.description, MAX_DESCRIPTION_LENGTH) || !validText(body.category, 120) || !validText(body.venue, 200) || !validText(body.address, 500)) {
+    throw new Error("Check the length and format of your event information.");
+  }
+  if (!validInteger(body.capacity ?? 0)) throw new Error("Capacity must be a non-negative whole number.");
+  if (body.status !== undefined && !["draft", "published", "cancelled"].includes(body.status)) throw new Error("Choose a valid event status.");
+  if (body.coverColor !== undefined && (typeof body.coverColor !== "string" || !/^#[\da-f]{6}$/i.test(body.coverColor))) throw new Error("Choose a valid cover colour.");
+  if (body.removeCover !== undefined && typeof body.removeCover !== "boolean") throw new Error("Invalid event cover selection.");
+  if (body.slug && !validSlug(body.slug)) throw new Error("Enter a valid event URL slug.");
 }
 
 app.post(
@@ -676,6 +713,7 @@ app.post(
   manage(bodyOwner),
   wrap(async (req, res) => {
     const b = req.body;
+    validateEvent(b);
     const { email, phone } = eventContactFields(b, true);
     const image = await prepareEventCover(req.file);
     const id = uid("ev");
@@ -684,7 +722,7 @@ app.post(
         `INSERT INTO events (id, org_id, slug, title, description, category, venue, address, event_date, status, capacity, cover_color, contact_email, contact_phone)
          VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14) RETURNING *`,
         [
-          id, b.orgId, b.slug || slugify(b.title), b.title, b.description || "",
+          id, b.orgId, b.slug || slugify(b.title) || `event-${id.slice(3)}`, b.title.trim(), b.description || "",
           b.category || "", b.venue || "", b.address || "", b.date || new Date().toISOString(),
           b.status || "draft", b.capacity || 0, b.coverColor || "#2b2a24", email, phone,
         ]
@@ -702,20 +740,23 @@ app.patch(
   parseEventForm,
   wrap(async (req, res) => {
     const b = req.body;
+    validateEvent(b);
     const { email, phone } = eventContactFields(b);
     const image = await prepareEventCover(req.file);
     const item = await transact(async (client) => {
       const { rows: [before] } = await client.query("SELECT * FROM events WHERE id=$1 FOR UPDATE", [req.params.id]);
       if (!before) throw new Error("Event not found.");
+      const { rows: [totals] } = await client.query("SELECT COALESCE(sum(sold),0) AS sold FROM ticket_tiers WHERE event_id=$1", [req.params.id]);
+      if (b.capacity > 0 && b.capacity < Number(totals.sold)) throw new Error("Capacity cannot be less than the number of tickets already sold.");
       const { rows: [updated] } = await client.query(
       `UPDATE events SET title=$1, description=$2, category=$3, venue=$4, address=$5,
          event_date=$6, capacity=$7, cover_color=$8, status=COALESCE($9,status), slug=$10,
          contact_email=COALESCE($11,contact_email), contact_phone=COALESCE($12,contact_phone)
        WHERE id=$13 RETURNING *`,
       [
-        b.title, b.description || "", b.category || "", b.venue || "", b.address || "",
+        b.title.trim(), b.description || "", b.category || "", b.venue || "", b.address || "",
         b.date, b.capacity || 0, b.coverColor || "#2b2a24", b.status || null,
-        b.slug || slugify(b.title), email, phone, req.params.id,
+        b.slug || slugify(b.title) || before.slug || `event-${crypto.randomBytes(8).toString("hex")}`, email, phone, req.params.id,
       ]
       );
       const changed = ["title", "venue", "address"].some((field) => updated[field] !== before[field]) ||
@@ -736,6 +777,7 @@ app.patch(
   "/api/events/:id/status",
   manage(eventOwner),
   wrap(async (req, res) => {
+    if (!["draft", "published", "cancelled"].includes(req.body.status)) throw new Error("Choose a valid event status.");
     await transact(async (client) => {
       const { rows: [event] } = await client.query(
         "UPDATE events SET status=$1 WHERE id=$2 AND status IS DISTINCT FROM $1 RETURNING *",
@@ -765,15 +807,25 @@ async function notifyBuyers(client, event, status) {
 }
 
 // ---------- ticket tiers ----------
+function validateTier(body) {
+  if (!validText(body.name, MAX_NAME_LENGTH, true)) throw new Error("Enter a ticket tier name of up to 120 characters.");
+  if (!validText(body.description, MAX_DESCRIPTION_LENGTH)) throw new Error("Enter a valid ticket description.");
+  if (!validInteger(body.priceCents ?? 0)) throw new Error("Enter a valid non-negative ticket price.");
+  if (!validInteger(body.inventory ?? 0)) throw new Error("Inventory must be a non-negative whole number.");
+  if (!validInteger(body.maxPerOrder ?? 10, 1)) throw new Error("Max per order must be a positive whole number.");
+  if (body.active !== undefined && typeof body.active !== "boolean") throw new Error("Choose a valid ticket status.");
+}
+
 app.post(
   "/api/tiers",
   manage(async (req) => (await query("SELECT org_id FROM events WHERE id=$1", [req.body.eventId])).rows[0]?.org_id),
   wrap(async (req, res) => {
     const b = req.body;
+    validateTier(b);
     const r = await query(
       `INSERT INTO ticket_tiers (id, event_id, name, description, price_cents, inventory, sold, max_per_order, active)
        VALUES ($1,$2,$3,$4,$5,$6,0,$7,TRUE) RETURNING *`,
-      [uid("t"), b.eventId, b.name, b.description || "", b.priceCents || 0, b.inventory || 0, b.maxPerOrder || 10]
+      [uid("t"), b.eventId, b.name.trim(), b.description || "", b.priceCents ?? 0, b.inventory ?? 0, b.maxPerOrder ?? 10]
     );
     res.json(mapTier(r.rows[0]));
   })
@@ -784,12 +836,14 @@ app.patch(
   manage(tierOwner),
   wrap(async (req, res) => {
     const b = req.body;
+    validateTier(b);
     const r = await query(
       `UPDATE ticket_tiers SET name=$1, description=$2, price_cents=$3, inventory=$4,
-         max_per_order=$5, active=COALESCE($6,active) WHERE id=$7 RETURNING *`,
-      [b.name, b.description || "", b.priceCents || 0, b.inventory || 0, b.maxPerOrder || 10,
+         max_per_order=$5, active=COALESCE($6,active) WHERE id=$7 AND sold <= $4 RETURNING *`,
+      [b.name.trim(), b.description || "", b.priceCents ?? 0, b.inventory ?? 0, b.maxPerOrder ?? 10,
         b.active ?? null, req.params.id]
     );
+    if (!r.rowCount) throw new Error("Inventory cannot be less than the number of tickets already sold.");
     res.json(mapTier(r.rows[0]));
   })
 );
@@ -818,7 +872,7 @@ function attendeeNames(items, guests, legacyBuyerName = null) {
       typeof guests?.[index] === "string" && guests[index].trim() ? guests[index].trim() : legacyBuyerName
     );
   }
-  if (!Array.isArray(guests) || guests.length !== count || guests.some((name) => typeof name !== "string" || !name.trim())) {
+  if (!Array.isArray(guests) || guests.length !== count || guests.some((name) => !validText(name, MAX_NAME_LENGTH, true))) {
     throw new Error("Enter a name for every selected ticket.");
   }
   return guests.map((name) => name.trim());
@@ -895,9 +949,12 @@ async function performCheckout(data, { stripeSession = null, stripeCartId = null
     } = data;
     const names = attendeeNames(items, guests, legacy ? buyerName : null);
     if (!stripeSession && !validEmail(buyerEmail)) throw new Error("Enter a valid booking email.");
+    if (!stripeSession && !validText(buyerName, MAX_NAME_LENGTH, true)) throw new Error("Enter your booking name (up to 120 characters).");
     if (typeof buyerName !== "string" || !buyerName.trim()) throw new Error("Enter your booking name.");
+    if (!["online", "door"].includes(channel)) throw new Error("Choose a valid sales channel.");
     const available = await checkAvailability(client, data);
     const totalCents = stripeSession ? data.totalCents : available.reduce((sum, item) => sum + item.quantity * item.price_data.unit_amount, 0);
+    if (!validInteger(totalCents)) throw new Error("The booking total is too large. Select fewer tickets.");
     const ticketReferences = await reserveTicketReferences(client, eventId, orgId, names.length);
     const orderReference = await reserveOrderReference(client, eventId, ticketReferences[0].reference);
     const orderId = uid("o");
@@ -987,10 +1044,11 @@ app.post(
       totalCents: b.totalCents, eventTitle: b.eventTitle,
     };
 
-    if (typeof cart.buyerName !== "string" || !cart.buyerName.trim()) throw new Error("Enter your booking name.");
+    if (!validText(cart.buyerName, MAX_NAME_LENGTH, true)) throw new Error("Enter your booking name (up to 120 characters).");
     const line_items = await transact((client) => checkAvailability(client, cart));
 
     cart.totalCents = line_items.reduce((sum, item) => sum + item.quantity * item.price_data.unit_amount, 0);
+    if (!validInteger(cart.totalCents)) throw new Error("The booking total is too large. Select fewer tickets.");
     await ensureStripeCheckoutCarts();
     const cartId = crypto.randomUUID();
     await query("INSERT INTO stripe_checkout_carts (id, cart) VALUES ($1,$2::jsonb)", [cartId, JSON.stringify(cart)]);
@@ -1174,11 +1232,17 @@ app.post(
   manage(bodyOwner),
   wrap(async (req, res) => {
     const b = req.body;
+    if (typeof b.code !== "string" || !validPromoCode(b.code.trim())) throw new Error("Enter a promo code using letters, numbers, underscores or dashes.");
+    if (!validInteger(b.percentOff, 1, 100)) throw new Error("Discount must be a whole number from 1 to 100.");
+    if (!validInteger(b.maxUses ?? 0)) throw new Error("Max uses must be a non-negative whole number.");
     const r = await query(
       `INSERT INTO promos (id, org_id, code, percent_off, uses, max_uses, active)
        VALUES ($1,$2,$3,$4,0,$5,TRUE) RETURNING *`,
-      [uid("pr"), b.orgId, b.code.toUpperCase(), b.percentOff, b.maxUses || 0]
-    );
+      [uid("pr"), b.orgId, b.code.trim().toUpperCase(), b.percentOff, b.maxUses ?? 0]
+    ).catch((error) => {
+      if (error.code === "23505") throw new Error("This promo code already exists for your organization.");
+      throw error;
+    });
     res.json(mapPromo(r.rows[0]));
   })
 );
@@ -1208,14 +1272,21 @@ app.post(
   manage(bodyOwner),
   wrap(async (req, res) => {
     const b = req.body;
-    if (typeof b.label !== "string" || !b.label.trim() || typeof b.pin !== "string" || !/^\d{4,8}$/.test(b.pin)) {
+    if (!validText(b.label, MAX_NAME_LENGTH, true) || typeof b.pin !== "string" || !/^\d{4,8}$/.test(b.pin)) {
       return res.status(400).json({ error: "Enter a door name and a PIN containing 4–8 digits." });
     }
-    const r = await query(
-      `INSERT INTO door_pins (id, org_id, label, pin, active) VALUES ($1,$2,$3,$4,TRUE) RETURNING *`,
-      [uid("dp"), b.orgId, b.label.trim(), b.pin]
-    );
-    res.json(mapPin(r.rows[0]));
+    const door = await transact(async (client) => {
+      const org = await client.query("SELECT id FROM organizations WHERE id=$1 FOR UPDATE", [b.orgId]);
+      if (!org.rowCount) throw new Error("Choose an existing organization.");
+      const duplicate = await client.query("SELECT 1 FROM door_pins WHERE org_id=$1 AND pin=$2 LIMIT 1", [b.orgId, b.pin]);
+      if (duplicate.rowCount) throw new Error("This PIN is already assigned to a door in your organization.");
+      const { rows: [created] } = await client.query(
+        `INSERT INTO door_pins (id, org_id, label, pin, active) VALUES ($1,$2,$3,$4,TRUE) RETURNING *`,
+        [uid("dp"), b.orgId, b.label.trim(), b.pin]
+      );
+      return created;
+    });
+    res.json(mapPin(door));
   })
 );
 
@@ -1268,6 +1339,11 @@ export function initializeDatabase() {
   if (!databaseReady) databaseReady = transact(async (client) => {
     await client.query("SELECT pg_advisory_xact_lock(hashtext('ticketing-schema')::bigint)");
     await client.query("CREATE TABLE IF NOT EXISTS ticketing_migrations (version TEXT PRIMARY KEY, applied_at TIMESTAMPTZ NOT NULL DEFAULT now())");
+    const contactVersion = "2026-12-organization-contact-phone-1";
+    if (!(await client.query("SELECT version FROM ticketing_migrations WHERE version=$1", [contactVersion])).rowCount) {
+      await client.query("ALTER TABLE organizations ADD COLUMN IF NOT EXISTS contact_phone TEXT NOT NULL DEFAULT ''");
+      await client.query("INSERT INTO ticketing_migrations(version) VALUES ($1)", [contactVersion]);
+    }
     const version = "2026-12-order-references-1";
     if ((await client.query("SELECT version FROM ticketing_migrations WHERE version=$1", [version])).rowCount) return;
     await upgradeTicketsInTransaction(client);

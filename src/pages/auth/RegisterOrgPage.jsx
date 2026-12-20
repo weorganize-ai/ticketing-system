@@ -7,6 +7,8 @@ import Turnstile, { useTurnstile } from "../../components/Turnstile.jsx";
 import ExperienceIcon from "../../components/ExperienceIcon.jsx";
 import { NewPasswordFields } from "../../components/PasswordField.jsx";
 import { newPasswordProblem } from "../../lib/password.js";
+import { CONTACT_PHONE_HINT, CONTACT_PHONE_MAX_LENGTH, validContactPhone } from "../../lib/contactPhone.js";
+import { MAX_DESCRIPTION_LENGTH, validSlug, validWebsite } from "../../lib/formValidation.js";
 
 export default function RegisterOrgPage() {
   const { actions } = useData();
@@ -15,6 +17,7 @@ export default function RegisterOrgPage() {
     name: "",
     slug: "",
     contactEmail: "",
+    contactPhone: "",
     website: "",
     description: "",
     password: "",
@@ -38,7 +41,9 @@ export default function RegisterOrgPage() {
     if (busy || !verification.ready) return;
     setErr(null);
     if (!form.name.trim()) return setErr("Organization name is required.");
+    if (!validSlug(form.slug || slugify(form.name))) return setErr("Enter a URL slug using lowercase letters, numbers and dashes.");
     if (!form.contactEmail.trim()) return setErr("A contact email is required.");
+    if (!validContactPhone(form.contactPhone.trim())) return setErr("Enter a valid contact number with 7–15 digits.");
     const problem = newPasswordProblem(form.password, form.confirmation);
     if (problem) return setErr(problem);
     setBusy(true);
@@ -47,6 +52,7 @@ export default function RegisterOrgPage() {
         name: form.name.trim(),
         slug: form.slug || slugify(form.name),
         contactEmail: form.contactEmail.trim(),
+        contactPhone: form.contactPhone.trim(),
         website: form.website.trim(),
         description: form.description.trim(),
         password: form.password,
@@ -93,11 +99,14 @@ export default function RegisterOrgPage() {
           <Field label="Organization name" htmlFor="name">
             <input id="name" required maxLength={120} autoComplete="organization" value={form.name} onChange={set("name")} placeholder="e.g. Harbor Tech Talks" />
           </Field>
-          <Field label="URL slug" htmlFor="slug" hint="Used in your public links. Lowercase letters, numbers and dashes.">
+          <Field label="URL slug" htmlFor="slug" hint="Used in your public links. Lowercase letters, numbers and dashes." validate={(value) => !validSlug(value || slugify(form.name)) ? "Enter a URL slug using lowercase letters, numbers and dashes." : ""}>
             <input id="slug" value={form.slug} onChange={(e) => setForm((f) => ({ ...f, slug: slugify(e.target.value), _slugTouched: true }))} placeholder="harbor-tech" />
           </Field>
           <Field label="Contact email" htmlFor="email" hint="This becomes your organizer sign-in.">
-            <input id="email" type="email" required autoComplete="email" value={form.contactEmail} onChange={set("contactEmail")} placeholder="organizers@example.com" />
+            <input id="email" type="email" required maxLength={254} autoComplete="email" value={form.contactEmail} onChange={set("contactEmail")} placeholder="organizers@example.com" />
+          </Field>
+          <Field label="Contact number" htmlFor="contact-phone" hint={CONTACT_PHONE_HINT} validate={(value) => !validContactPhone(value.trim()) ? "Enter a valid contact number with 7–15 digits." : ""}>
+            <input id="contact-phone" type="tel" required autoComplete="tel" maxLength={CONTACT_PHONE_MAX_LENGTH} value={form.contactPhone} onChange={set("contactPhone")} placeholder="+91 98765 43210" />
           </Field>
           <NewPasswordFields
             password={form.password}
@@ -105,11 +114,11 @@ export default function RegisterOrgPage() {
             setPassword={(password) => setForm((value) => ({ ...value, password }))}
             setConfirmation={(confirmation) => setForm((value) => ({ ...value, confirmation }))}
           />
-          <Field label="Website (optional)" htmlFor="site">
-            <input id="site" value={form.website} onChange={set("website")} placeholder="https://example.com" />
+          <Field label="Website (optional)" htmlFor="site" validate={(value) => !validWebsite(value.trim()) ? "Enter a valid http or https website URL." : ""}>
+            <input id="site" type="url" maxLength={2048} autoComplete="url" value={form.website} onChange={set("website")} placeholder="https://example.com" />
           </Field>
           <Field label="Description" htmlFor="desc">
-            <textarea id="desc" value={form.description} onChange={set("description")} placeholder="What kind of events do you run?" />
+            <textarea id="desc" maxLength={MAX_DESCRIPTION_LENGTH} value={form.description} onChange={set("description")} placeholder="What kind of events do you run?" />
           </Field>
           <Turnstile {...verification.widgetProps} />
           {err && <Notice kind="error">{err}</Notice>}

@@ -58,6 +58,7 @@ export function organizationEmail(org, transition, to = org.contact_email) {
   const applicationDetails = [
     ["Organization", org.name],
     ["Contact email", org.contact_email],
+    ["Contact number", org.contact_phone],
     ["Application ID", org.id],
   ];
   if (transition === "admin") {

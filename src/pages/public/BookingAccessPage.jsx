@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { api } from "../../data/api.js";
-import { Notice } from "../../components/ui.jsx";
+import { Field, Notice } from "../../components/ui.jsx";
 import ExperienceIcon from "../../components/ExperienceIcon.jsx";
 import Turnstile, { useTurnstile } from "../../components/Turnstile.jsx";
 import { TicketCollection } from "./TicketPage.jsx";
@@ -80,14 +80,12 @@ function BookingAccess({ orgId, token }) {
         {!loaded ? <p role="status">Checking booking access…</p> : <>
           {error && error.code !== "PIN_REQUIRED" && <Notice kind={locked ? "warning" : "error"}>{error.message}{locked && error.lockedUntil && <p>Try again after <strong>{new Date(error.lockedUntil).toLocaleString()}</strong>.</p>}</Notice>}
           {needsPin && <form className="form-grid" onSubmit={unlock}>
-            <div className="field">
-              <label htmlFor="booking-pin">Booking PIN</label>
+            <Field label="Booking PIN" htmlFor="booking-pin" required hint="Three incorrect attempts lock booking access for 30 minutes." validate={(value) => /^\d{6}$/.test(value) ? "" : "Enter the six-digit booking PIN."}>
               <div className="password-field-input">
-                <input id="booking-pin" value={pin} onChange={(event) => setPin(event.target.value.replace(/\D/g, "").slice(0, 6))} type={visible ? "text" : "password"} inputMode="numeric" autoComplete="off" required minLength={6} maxLength={6} pattern="[0-9]{6}" />
+                <input id="booking-pin" value={pin} onChange={(event) => setPin(event.target.value.replace(/\D/g, "").slice(0, 6))} type={visible ? "text" : "password"} inputMode="numeric" autoComplete="off" required minLength={6} maxLength={6} pattern="[0-9]{6}" placeholder="Enter 6-digit PIN" />
                 <button type="button" className="password-field-toggle" aria-label={visible ? "Hide PIN" : "Show PIN"} onClick={() => setVisible(!visible)}><ExperienceIcon name={visible ? "eyeOff" : "eye"} /></button>
               </div>
-              <span className="field-hint">Three incorrect attempts lock booking access for 30 minutes.</span>
-            </div>
+            </Field>
             <Turnstile {...verification.widgetProps} />
             <button type="submit" className="btn btn-primary btn-block" disabled={busy || pin.length !== 6 || !verification.ready}>{busy ? "Verifying…" : singleTicket ? "View ticket" : "View all tickets"} <ExperienceIcon name="arrow" /></button>
           </form>}

@@ -1,0 +1,364 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Step-by-step guide to using and deploying the Ticketing System.">
+  <title>Ticketing System Guide</title>
+  <style>
+    :root { color-scheme: light; --ink: #192f26; --muted: #4e665b; --green: #205743; --line: #d7e4da; --wash: #edf4ed; --paper: #f6f7f2; }
+    * { box-sizing: border-box; }
+    html { scroll-padding-top: 1rem; }
+    body { margin: 0; background: var(--paper); color: var(--ink); font: 1rem/1.65 "Segoe UI", system-ui, sans-serif; }
+    a { color: var(--green); text-underline-offset: .18em; }
+    a:hover { color: #0b3729; }
+    :focus-visible { outline: 3px solid #358163; outline-offset: 4px; }
+    .skip { position: absolute; left: 1rem; top: -8rem; z-index: 2; padding: .6rem 1rem; background: white; }
+    .skip:focus { top: 1rem; }
+    .wrap { max-width: 76rem; margin-inline: auto; padding-inline: clamp(1rem, 4vw, 3rem); }
+    header { background: #173d31; color: white; padding-block: clamp(2rem, 6vw, 4.5rem); border-bottom: 5px solid #d8ae70; }
+    h1, h2, h3, h4 { line-height: 1.2; text-wrap: balance; }
+    h1 { max-width: 20ch; margin: 0; font-size: clamp(2.25rem, 6vw, 4rem); letter-spacing: -.055em; }
+    header p { margin: .9rem 0 1.1rem; max-width: 63ch; color: #e1ede3; }
+    header a { display: inline-block; padding: .55rem .85rem; border-radius: .55rem; background: #f6e5c8; color: #252c21; font-weight: 700; }
+    .layout { display: grid; grid-template-columns: minmax(11rem, 15rem) minmax(0, 1fr); gap: clamp(1rem, 4vw, 2.4rem); padding-block: 2rem 4rem; }
+    nav { align-self: start; position: sticky; top: 1rem; padding: 1rem; background: #fff; border: 1px solid var(--line); border-radius: .85rem; }
+    nav h2 { margin: 0 0 .55rem; font-size: 1rem; }
+    nav a { display: block; padding: .31rem .3rem; font-size: .9rem; font-weight: 600; text-decoration: none; border-radius: .35rem; }
+    nav a:hover { background: var(--wash); text-decoration: underline; }
+    main { min-width: 0; }
+    section { margin-bottom: 1.3rem; padding: clamp(1rem, 3vw, 1.75rem); background: #fff; border: 1px solid var(--line); border-radius: .9rem; }
+    section:target { border-color: #6a9c7f; }
+    h2 { margin: 0 0 .8rem; font-size: clamp(1.45rem, 3vw, 2rem); letter-spacing: -.035em; }
+    h3 { margin: 1.5rem 0 .65rem; font-size: 1.08rem; }
+    h4 { margin: .8rem 0 .4rem; }
+    p { margin: 0 0 .75rem; }
+    ul, ol { margin: .5rem 0 .85rem; padding-inline-start: 1.5rem; }
+    li { margin-block: .25rem; }
+    li::marker { color: var(--green); font-weight: 700; }
+    section > :last-child, .note > :last-child { margin-bottom: 0; }
+    .note { margin: .9rem 0; padding: .75rem .9rem; border-left: 4px solid #57906b; border-radius: .35rem; background: var(--wash); }
+    .warning { background: #fff2de; border-color: #a96c1d; }
+    .muted { color: var(--muted); }
+    code, pre { font-family: Consolas, "Liberation Mono", monospace; }
+    code { border-radius: .25rem; background: #edf2ec; padding: .08em .28em; font-size: .91em; overflow-wrap: anywhere; }
+    pre { padding: .85rem 1rem; border-radius: .55rem; background: #17342b; color: #f2faf3; white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.5; }
+    pre code { background: transparent; padding: 0; color: inherit; }
+    .table-wrap { overflow-x: auto; margin: .65rem 0; }
+    table { border-collapse: collapse; width: 100%; font-size: .92rem; }
+    th, td { border-bottom: 1px solid var(--line); padding: .55rem .65rem; text-align: left; vertical-align: top; }
+    th { background: var(--wash); }
+    .sources { font-size: .86rem; color: var(--muted); }
+    footer { padding: 1.25rem; background: #e6eee5; color: var(--muted); text-align: center; font-size: .9rem; }
+    @media (max-width: 740px) {
+      .layout { grid-template-columns: 1fr; }
+      nav { position: static; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .1rem .55rem; }
+      nav h2 { grid-column: 1 / -1; }
+    }
+    @media print {
+      :root { --paper: #fff; }
+      body { font-size: 10pt; }
+      header, footer { padding: .6rem 0; background: #fff; color: #000; }
+      header p { color: #333; }
+      header a, nav, footer, .skip { display: none; }
+      .layout { display: block; padding: .5rem 0; }
+      .wrap { padding-inline: 0; }
+      section { border: 0; padding: .45rem 0; }
+      h2, h3, h4 { break-after: avoid; }
+      pre { background: #eee; color: #111; }
+      tr, pre { break-inside: avoid; }
+    }
+  </style>
+</head>
+<body id="top">
+  <a class="skip" href="#guide">Skip to guide</a>
+  <header>
+    <div class="wrap">
+      <h1>Ticketing System Guide</h1>
+      <p>Step-by-step instructions for buying and recovering tickets, hosting events, checking guests in, and running the website on Vercel.</p>
+      <a href="#vercel-dns">Fix the Vercel database error</a>
+    </div>
+  </header>
+
+  <div class="wrap layout">
+    <nav aria-label="Contents">
+      <h2>On this page</h2>
+      <a href="#roles">Roles and sign-in</a>
+      <a href="#attendees">Attendees</a>
+      <a href="#organizers">Organizers</a>
+      <a href="#check-in">Door staff</a>
+      <a href="#platform">Platform administrators</a>
+      <a href="#local">Local setup and testing</a>
+      <a href="#vercel">Deploy to Vercel</a>
+      <a href="#vercel-dns">Fix <code>ENOTFOUND</code></a>
+      <a href="#validation">Release checks</a>
+      <a href="#troubleshooting">Troubleshooting</a>
+    </nav>
+
+    <main id="guide">
+      <section id="roles" aria-labelledby="roles-title">
+        <h2 id="roles-title">Roles and sign-in</h2>
+        <div class="table-wrap">
+          <table aria-label="Ticketing roles and entry points">
+            <thead><tr><th scope="col">Role</th><th scope="col">Start here</th><th scope="col">What you can do</th></tr></thead>
+            <tbody>
+              <tr><th scope="row">Attendee</th><td><strong>Explore events</strong> at <code>/events</code></td><td>Buy tickets, open QR passes, recover bookings, and contact the organizer.</td></tr>
+              <tr><th scope="row">Organizer</th><td><strong>Sign in</strong> at <code>/login</code></td><td>Run your organization’s events, bookings, guest lists, and team.</td></tr>
+              <tr><th scope="row">Door staff</th><td><code>/door/sign-in/&lt;organization-id&gt;</code></td><td>Sign in with your staff account and unlock the scanner with an entrance PIN.</td></tr>
+              <tr><th scope="row">Platform admin</th><td><strong>Sign in</strong> at <code>/login</code></td><td>Approve organizations and manage accounts, events, bookings, and reports across the platform.</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <h3>View your profile, change your password, or sign out</h3>
+        <ol>
+          <li>In the organizer or platform dashboard, select the avatar in the header.</li>
+          <li>Choose <strong>View profile</strong> to see your email, role, account ID, and workspace.</li>
+          <li>Choose <strong>Change password</strong>, enter the current password, then enter and confirm a new password. Use 12–128 characters. <strong>Save password</strong> signs out your other sessions.</li>
+          <li>When you need a recovery email, choose <strong>Reset password</strong> and <strong>Send reset link</strong>. Use the emailed link within 30 minutes.</li>
+          <li>Choose <strong>Sign out</strong> to end your session.</li>
+        </ol>
+        <p>From a sign-in page, use <strong>Set or reset your password</strong> if you’ve lost access. Door staff should start from their organization’s door sign-in page so the reset applies to their staff account.</p>
+      </section>
+
+      <section id="attendees" aria-labelledby="attendees-title">
+        <h2 id="attendees-title">Attendees</h2>
+        <h3 id="buy-tickets">Find an event and book tickets</h3>
+        <ol>
+          <li>Open <strong>Explore events</strong>. Search by event, artist, or venue. Use the category, date, and sort controls to narrow the list.</li>
+          <li>Open the event and confirm its date, venue, and ticket options.</li>
+          <li>In <strong>Get tickets</strong>, use the quantity buttons to select ticket types. Sold-out tiers cannot be selected.</li>
+          <li>Enter your name and booking email. Under <strong>Who is coming?</strong>, enter each guest’s name. Use <strong>I’m attending</strong> to fill the first eligible ticket with your name.</li>
+          <li>Check the order summary, review the linked policies, complete Turnstile verification if shown, and select <strong>Continue to checkout</strong>.</li>
+          <li>Complete payment on Stripe. Wait for the return page to confirm the payment and issue the tickets.</li>
+        </ol>
+        <p>The server checks availability at checkout and again before issuing tickets. If payment succeeds and the return page reports unavailable tickets, keep the payment reference shown on screen and contact support.</p>
+
+        <h3 id="open-tickets">Open, save, or print QR tickets</h3>
+        <ol>
+          <li>In the confirmation email, select <strong>View all tickets and QR codes</strong> for the full booking, or <strong>Open ticket</strong> beside a guest for that person’s ticket.</li>
+          <li>Enter the email’s six-digit <strong>Booking access PIN</strong>. The individual and all-ticket links use the same PIN.</li>
+          <li>At the entrance, present each guest’s QR code. Use <strong>Print / save tickets</strong> for a paper or PDF copy, or show the manual entry token if staff request it.</li>
+        </ol>
+        <div class="note"><strong>PIN lockout.</strong> Three incorrect booking PIN attempts lock the booking links for 30 minutes. Use the most recent confirmation email.</div>
+
+        <h3 id="recover-tickets">Recover a booking with Find my tickets</h3>
+        <ol>
+          <li>Open the event and select <strong>Find my tickets</strong> below the organizer contact card.</li>
+          <li>Enter the email address used at checkout. Complete verification if shown and select <strong>Send verification code</strong>.</li>
+          <li>For an eligible booking, check your email for the six-digit code. Enter it in the same browser within 10 minutes, then select <strong>Verify and send tickets</strong>.</li>
+          <li>Open the new booking email for each eligible order on that event. Use its new links and booking PIN to access the QR tickets.</li>
+        </ol>
+        <p>The recovery code works once. After five failed attempts or expiration, request another code. Successful recovery replaces previous emailed links and keeps organizer-revoked access revoked.</p>
+
+        <h3>Contact the organizer or platform support</h3>
+        <ol>
+          <li>On the event or ticket page, choose <strong>Contact organizer</strong> for questions about tickets, accessibility, venue details, or changes.</li>
+          <li>Enter your contact details, choose a topic, write your message, and complete verification before sending.</li>
+          <li>For an account or platform problem, use <strong>Contact us</strong> in the footer. The footer also links to the FAQ, booking and cancellation policy, privacy policy, and terms.</li>
+        </ol>
+        <p>For a refund or booking change, share the Order ID with the organizer. Refunds and cancellations are handled through the organizer.</p>
+      </section>
+
+      <section id="organizers" aria-labelledby="organizers-title">
+        <h2 id="organizers-title">Organizers</h2>
+        <h3>Register your organization</h3>
+        <ol>
+          <li>Choose <strong>Host an event</strong> to open <code>/register</code>.</li>
+          <li>Enter the organization name, URL slug, contact email, contact number, password and confirmation. Include the country code in the contact number. Fill in the requested details and complete verification.</li>
+          <li>Submit the application. The organization stays pending until a platform admin approves it.</li>
+          <li>Once approved, sign in with the contact email and chosen password to open the organizer workspace.</li>
+        </ol>
+
+        <h3 id="publish-event">Create and publish an event</h3>
+        <ol>
+          <li>Open <strong>Events → New event</strong>. Enter a title, description, category, date and time, venue, address, and capacity.</li>
+          <li>Enter the public event email and telephone number. Visitors see these details on the event’s contact page.</li>
+          <li>Under <strong>Event cover image</strong>, upload a landscape JPG, PNG, or WebP. Check the preview. The editor accepts images up to 5 MB, subject to the host’s upload limit.</li>
+          <li>Select <strong>Create event</strong>. On the saved event, use <strong>Ticket tiers</strong> to enter a name, USD price, inventory, maximum per order, and description. Select <strong>Add tier</strong> for each type. Sample types can fill the form for you.</li>
+          <li>Save changes, select <strong>Publish</strong>, and open <strong>View event</strong>. Check the cover, contact details, booking form, and public event listing.</li>
+          <li>To pause public sales, open the event editor and select <strong>Unpublish</strong>.</li>
+        </ol>
+        <div class="note warning"><strong>Delete event</strong> permanently removes its bookings, tickets, and ticket tiers. Use <strong>Unpublish</strong> to take the listing off the public site while retaining its records.</div>
+
+        <h3>Find orders and manage ticket access</h3>
+        <ol>
+          <li>Open <strong>Orders</strong> or use <strong>View bookings</strong> from an event.</li>
+          <li>Filter by event, date range, status, or channel. Search by customer, Order ID, or Ticket ID. Select <strong>View</strong> to open the order details.</li>
+          <li>Review the customer, ticket quantities, and amounts. For a used ticket, inspect the recorded check-in date, entrance, and staff member.</li>
+          <li>Under <strong>Secure booking access</strong>, use <strong>Send new link &amp; PIN</strong> to replace the buyer’s emailed access. A booking without a link offers <strong>Send secure link &amp; PIN</strong>.</li>
+          <li>Use <strong>Revoke ticket access</strong> to block online viewing. A previously saved QR still has its own admission status.</li>
+          <li>Use <strong>Export CSV</strong> to download the filtered bookings.</li>
+        </ol>
+        <p>An Order ID such as <code>B-J-7-OR-EVT-0001</code> identifies the booking. It combines the first ticket’s prefix, two random letters, three characters derived from the event ID, and a per-event booking number. Each ticket has its own Ticket ID and QR admission token.</p>
+
+        <h3>Manage attendance and reports</h3>
+        <ol>
+          <li>Open <strong>Guests &amp; check-in</strong>, select the event, and filter by <strong>Yet to arrive</strong> or <strong>Checked in</strong>.</li>
+          <li>Search for a guest or Ticket ID and review the attendance totals. Use <strong>Export guest list</strong> for the filtered list.</li>
+          <li>Open <strong>Reports</strong> and choose a date range and event. Review revenue, bookings, and inventory. Select <strong>Export report</strong> to download the report.</li>
+        </ol>
+
+        <h3 id="staff-setup">Add staff and an entrance PIN</h3>
+        <ol>
+          <li>Open <strong>Team → Add team member</strong>. Enter the staff member’s name, email, role, and initial password. The <strong>Door staff</strong> role is for admission work.</li>
+          <li>Copy the <strong>Door staff sign-in link</strong> shown in the Team page and share it with the intended staff.</li>
+          <li>Open <strong>Door PINs</strong>. Add a door name and a PIN of 4–8 digits, then select <strong>Add door</strong>.</li>
+          <li>Use the eye button to reveal the PIN when needed and share it privately. Use <strong>Turn off</strong> to disable that entrance’s PIN.</li>
+          <li>Manage staff access using <strong>Edit</strong> or <strong>Remove</strong> in the team list.</li>
+        </ol>
+
+        <h3>Manage promotional codes</h3>
+        <ol>
+          <li>Open <strong>Promo codes</strong> and enter a code, a discount percentage, and a redemption limit.</li>
+          <li>Create the code, then use the status controls to turn it on or off.</li>
+        </ol>
+        <p>Code management is available in the workspace. Public checkout currently has no field for redeeming a code.</p>
+      </section>
+
+      <section id="check-in" aria-labelledby="check-in-title">
+        <h2 id="check-in-title">Door staff</h2>
+        <h3>Scan, admit, or inspect a ticket</h3>
+        <ol>
+          <li>Open the organization-specific door sign-in link. Enter your staff email and password.</li>
+          <li>Enter the PIN for your assigned entrance and select <strong>Open scanner</strong>.</li>
+          <li>Choose <strong>Start camera</strong> and allow camera access. Hold one ticket QR inside the frame. You can also choose <strong>Scan ticket image</strong> or enter the admission token and select <strong>Check in with token</strong>.</li>
+          <li>Read the result. <strong>Admitted</strong> records the entry. <strong>Already used</strong> shows the original check-in. <strong>Invalid ticket</strong> or <strong>Ticket not admitted</strong> means the scan did not admit the guest.</li>
+          <li>To inspect a whole booking, enter a ticket token or Ticket ID and select <strong>View related tickets</strong>. You can also use it after a scan. The dialog shows the guests, ticket types and IDs, statuses, and any entry records without checking in another guest.</li>
+          <li>Select <strong>Close scanner</strong> or <strong>Sign out</strong> when your shift ends.</li>
+        </ol>
+        <p>Camera scanning requires HTTPS or localhost. A Ticket ID supports lookup. Admission requires the QR or its admission token.</p>
+      </section>
+
+      <section id="platform" aria-labelledby="platform-title">
+        <h2 id="platform-title">Platform administrators</h2>
+        <h3>Approve or manage an organization</h3>
+        <ol>
+          <li>Sign in as a platform administrator. Open <strong>Organizations</strong> and filter to <strong>Pending</strong>.</li>
+          <li>Open the organization and review its contact, registration, and workspace details.</li>
+          <li>Choose <strong>Approve organization</strong> to activate it. Use <strong>Deactivate</strong> or <strong>Reactivate</strong> to manage availability later.</li>
+          <li>Use <strong>View bookings</strong> to open that organization’s orders and manage their secure ticket access.</li>
+        </ol>
+        <h3>Manage accounts, events, and reports</h3>
+        <ol>
+          <li>Open <strong>Users &amp; roles</strong>. Use <strong>Create user</strong> to set the name, email, role, organization where applicable, and initial password.</li>
+          <li>Use the directory filters to find existing accounts. Open <strong>Edit</strong> or <strong>Remove</strong> to manage access. Door staff entries provide a sign-in link for their organization.</li>
+          <li>Open <strong>All events</strong> to review event records and available status actions. Open <strong>Orders</strong> to search across organizations or resend and revoke a booking’s links.</li>
+          <li>Choose <strong>Reports</strong>, filter by organization, event, and date range, then select <strong>Export report</strong>.</li>
+        </ol>
+      </section>
+
+      <section id="local" aria-labelledby="local-title">
+        <h2 id="local-title">Local setup and testing</h2>
+        <ol>
+          <li>Open PowerShell in the repository root. Use Node.js 22 or newer and a PostgreSQL connection intended for development.</li>
+          <li>Install dependencies. If you do not already have a local <code>.env</code>, copy <code>.env.example</code>.</li>
+        </ol>
+        <pre><code>npm ci
+if (-not (Test-Path .env)) { Copy-Item .env.example .env }</code></pre>
+        <ol start="3">
+          <li>Set <code>DATABASE_URL</code> in <code>.env</code> for your development database. For a new disposable database only, use <code>npm run db:init</code> to initialize the sample schema and data.</li>
+          <li>Run <code>npm run dev:all</code>. Open <a href="http://localhost:5173/">localhost:5173</a>. Check <a href="http://localhost:5173/api/health">local API health</a> for <code>{"ok":true}</code>.</li>
+        </ol>
+        <div class="note warning"><strong>Database reset.</strong> <code>npm run db:init</code> drops and recreates the ticketing tables. An existing initialized database receives additive upgrades when the API starts.</div>
+        <h3>Test a booking and email without charging a card</h3>
+        <ol>
+          <li>Use a disposable development database and test recipients. Set <code>EMAIL_CAPTURE_DIR</code> to a private local folder to capture the emails as <code>.eml</code> files.</li>
+          <li>Set <code>ENABLE_TEST_PAYMENT=true</code> and restart the API. Open an event on localhost, finish the booking form, and choose <strong>Simulate successful payment</strong>.</li>
+          <li>Confirm that test tickets appear, the confirmation email contains the Order ID and ticket links, and the organizer sees a test payment on the order.</li>
+          <li>To test the Stripe redirect itself, use a Stripe sandbox key, then choose <strong>Continue to checkout</strong> and use Stripe’s documented test card details.</li>
+        </ol>
+        <p class="sources"><a href="https://docs.stripe.com/testing">Stripe sandbox and test payments</a></p>
+      </section>
+
+      <section id="vercel" aria-labelledby="vercel-title">
+        <h2 id="vercel-title">Deploy to Vercel</h2>
+        <h3>Prepare the project and database</h3>
+        <ol>
+          <li>Import the repository into Vercel. Use the repository root, the <strong>Vite</strong> preset, build command <code>npm run build</code>, and output directory <code>dist</code>.</li>
+          <li>Check that the deployed revision contains <code>vercel.json</code> and <code>api/index.js</code>. Vercel routes <code>/api/</code> to Express and serves the React build on the same origin.</li>
+          <li>In the Supabase project, select <strong>Connect → Transaction pooler</strong> and copy the full connection URI. It uses port <code>6543</code> and a username with the project reference.</li>
+          <li>In Vercel, open the project’s <strong>Settings → Environment Variables</strong>. Add each variable to the environment where it applies. Production and Preview can use different databases and service credentials.</li>
+        </ol>
+        <p class="sources"><a href="https://vercel.com/docs/frameworks/frontend/vite">Vercel’s Vite guide</a> · <a href="https://supabase.com/docs/guides/database/connecting-to-postgres">Supabase connection methods</a></p>
+
+        <h3>Set runtime variables</h3>
+        <div class="table-wrap">
+          <table aria-label="Vercel runtime variables">
+            <thead><tr><th scope="col">Variable</th><th scope="col">Value and purpose</th></tr></thead>
+            <tbody>
+              <tr><th scope="row"><code>DATABASE_URL</code></th><td>Full Supabase transaction pooler URI with the current URL-encoded database password. Store it as a server secret.</td></tr>
+              <tr><th scope="row"><code>SESSION_SECRET</code></th><td>A long random value shared by the API instances for the same deployment environment.</td></tr>
+              <tr><th scope="row"><code>APP_PUBLIC_URL</code></th><td>The public HTTPS origin, such as <code>https://your-project.vercel.app</code>. The app uses it to build email links.</td></tr>
+              <tr><th scope="row"><code>TURNSTILE_SITE_KEY</code> and <code>TURNSTILE_SECRET_KEY</code></th><td>Matching Cloudflare widget keys. Add the deployed hostname to the widget’s allowed hostnames.</td></tr>
+              <tr><th scope="row"><code>STRIPE_SECRET_KEY</code> and <code>STRIPE_WEBHOOK_SECRET</code></th><td>Keys for the same Stripe environment and webhook endpoint. Use sandbox values for test deployments.</td></tr>
+              <tr><th scope="row"><code>EMAIL_HOST</code>, <code>EMAIL_PORT</code>, <code>EMAIL_USER</code>, <code>EMAIL_PASS</code>, <code>EMAIL_RECEIVER</code></th><td>SMTP transport, sender credentials, and platform support inbox. Optional sender accounts use <code>EMAIL_USER1</code> through <code>EMAIL_USER11</code> and their corresponding password settings.</td></tr>
+              <tr><th scope="row"><code>CRON_SECRET</code></th><td>A random value that authorizes the scheduled job that retries queued emails and clears expired records.</td></tr>
+              <tr><th scope="row"><code>NODEJS_HELPERS</code></th><td>The included Vercel configuration sets <code>0</code> so Express can handle request bodies, including signed Stripe webhooks.</td></tr>
+              <tr><th scope="row"><code>VITE_API_URL</code></th><td>Leave unset for the included deployment. The browser calls the API on the same site.</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <p>Set credentials in the deployment’s server environment. The local <code>.env</code> is ignored by Git. Variables prefixed with <code>VITE_</code> can be included in the public frontend build.</p>
+        <p class="sources"><a href="https://vercel.com/docs/environment-variables/managing-environment-variables">Vercel environment settings</a> · <a href="https://developers.cloudflare.com/turnstile/additional-configuration/hostname-management/">Cloudflare hostname management</a></p>
+
+        <h3>Configure Stripe and email delivery</h3>
+        <ol>
+          <li>In the corresponding Stripe environment, add a webhook destination at <code>https://your-project.vercel.app/api/stripe/webhook</code>.</li>
+          <li>Subscribe to <code>checkout.session.completed</code>, <code>checkout.session.async_payment_succeeded</code>, and <code>checkout.session.expired</code>. Save the endpoint signing secret as <code>STRIPE_WEBHOOK_SECRET</code> in Vercel.</li>
+          <li>Set SMTP credentials directly in Vercel. The local <code>EMAIL_ENV_FILE</code> path is for development machines that have that file.</li>
+          <li>Deploy or redeploy after saving project settings. Confirm the deployment includes the intended branch and variable scope.</li>
+        </ol>
+      </section>
+
+      <section id="vercel-dns" aria-labelledby="vercel-dns-title">
+        <h2 id="vercel-dns-title">Fix <code>ENOTFOUND</code> on Vercel</h2>
+        <p>If the Vercel function logs <code>Ticketing API initialization failed: ENOTFOUND</code>, check the hostname in <code>DATABASE_URL</code>. The Supabase direct host <code>db.&lt;project-ref&gt;.supabase.co</code> can be IPv6-only. The transaction pooler provides an IPv4 endpoint.</p>
+        <ol>
+          <li>Open the existing Supabase project and select <strong>Connect → Transaction pooler</strong>.</li>
+          <li>Copy its URI. Keep the full username, such as <code>postgres.&lt;project-ref&gt;</code>, and the exact pooler host shown in the Connect dialog.</li>
+          <li>Replace the password placeholder with the current database password, URL-encoded once. For example, a literal <code>@</code> in the password becomes <code>%40</code>. Keep the password private.</li>
+          <li>For the project diagnosed in this workspace, the verified pooler host was <code>aws-0-eu-west-1.pooler.supabase.com</code> with port <code>6543</code>. Use the Connect dialog value if you switch to another Supabase project.</li>
+          <li>In Vercel, edit <code>DATABASE_URL</code> in the correct environment. Redeploy the affected project after saving the change.</li>
+          <li>Open <code>https://&lt;your-deployment-host&gt;/api/health</code>. An HTTP <code>200</code> with <code>{"ok":true}</code> confirms that the API started. Refresh the public site and check <code>/api/state</code> for the event directory.</li>
+        </ol>
+        <pre><code>postgresql://postgres.&lt;PROJECT_REF&gt;:&lt;ENCODED_PASSWORD&gt;@aws-0-eu-west-1.pooler.supabase.com:6543/postgres</code></pre>
+        <p class="sources"><a href="https://supabase.com/docs/guides/database/connecting-to-postgres">Supabase pooler connection guide</a> · <a href="https://vercel.com/docs/environment-variables/managing-environment-variables">Vercel redeploy requirements</a></p>
+      </section>
+
+      <section id="validation" aria-labelledby="validation-title">
+        <h2 id="validation-title">Release checks</h2>
+        <ol>
+          <li>Verify <code>/api/health</code> and <code>/api/state</code> return JSON on the deployed domain. Open and refresh a public event page and the sign-in page.</li>
+          <li>Sign in as an organizer, create a test event with a tier, publish it, and locate it under <strong>Explore events</strong>.</li>
+          <li>In a test environment, complete Stripe checkout and confirm one order was issued, with a ticket for each attendee and a unique Order ID.</li>
+          <li>Open all tickets and an individual ticket from the confirmation email. Use <strong>Find my tickets</strong> to verify that the OTP and replacement links are delivered.</li>
+          <li>Open the scanner from a door staff account, admit one test guest, rescan the same ticket, and verify <strong>Already used</strong> and the original entry details.</li>
+          <li>Use the organizer’s order details to resend and revoke the test booking link. Verify the guest list and order CSV. Simulated payments are excluded from paid sales totals.</li>
+        </ol>
+      </section>
+
+      <section id="troubleshooting" aria-labelledby="troubleshooting-title">
+        <h2 id="troubleshooting-title">Troubleshooting</h2>
+        <div class="table-wrap">
+          <table aria-label="Common errors and next checks">
+            <thead><tr><th scope="col">What you see</th><th scope="col">What to check</th></tr></thead>
+            <tbody>
+              <tr><th scope="row">Vercel API returns <code>404</code></th><td>Check that the deployment contains the Vercel API entry point and rewrite configuration. Try <code>/api/health</code> on the current deployment URL.</td></tr>
+              <tr><th scope="row">Vercel API returns <code>503</code></th><td>Open Function Runtime Logs. For <code>ENOTFOUND</code>, follow the <a href="#vercel-dns">pooler instructions</a>. For authentication errors, check the username, URL-encoded password, and variable scope. For missing tables, verify the intended database is already initialized.</td></tr>
+              <tr><th scope="row">Browser says “Failed to fetch”</th><td>Verify the API responds at the same origin. Check for an old <code>VITE_API_URL</code> and confirm the build was redeployed after environment changes.</td></tr>
+              <tr><th scope="row">Local port is already in use</th><td>Stop the existing local server with <kbd>Ctrl+C</kbd> in its terminal before starting another <code>npm run dev:all</code>.</td></tr>
+              <tr><th scope="row">Verification fails</th><td>Check that the public site key and server secret belong to the same Cloudflare widget. Confirm the deployed hostname is allowed, then refresh the form.</td></tr>
+              <tr><th scope="row">Event is missing</th><td>Confirm the organization is active, the event is published, and public search filters are cleared. Check that its ticket tiers have inventory.</td></tr>
+              <tr><th scope="row">Cover upload returns <code>413</code></th><td>Resize or compress the image. Vercel’s default function limit is 4.5 MB for the entire request, including form data. <a href="https://vercel.com/docs/functions/limitations#request-body-size">Vercel request body limit</a></td></tr>
+              <tr><th scope="row">Ticket, verification, or reset email is missing</th><td>Verify the recipient email and check spam. Review SMTP settings and delivery errors in the server logs. Confirm <code>APP_PUBLIC_URL</code> points to the intended website.</td></tr>
+              <tr><th scope="row">Booking link was replaced or revoked</th><td>Use the newest email and its PIN. Contact the organizer if access was revoked or recovery reports no eligible tickets.</td></tr>
+              <tr><th scope="row">Camera or scanner fails</th><td>Check camera permissions and HTTPS. Try scanning a ticket image or entering the admission token. Confirm the staff account and door PIN belong to the same organization.</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+    </main>
+  </div>
+  <footer><a href="#top">Back to top</a></footer>
+</body>
+</html>

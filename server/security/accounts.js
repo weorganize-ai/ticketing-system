@@ -65,7 +65,7 @@ accounts.post(["/sign-in", "/door/:orgId/sign-in"], strictLimiter, requireTurnst
   res.set("Cache-Control", "no-store");
   const email = emailAddress(req.body.email);
   const password = req.body.password;
-  if (!validEmail(email) || typeof password !== "string" || password.length > PASSWORD_MAX_LENGTH) {
+  if (!validEmail(email) || typeof password !== "string" || !password || password.length > PASSWORD_MAX_LENGTH) {
     return res.status(401).json({ error: "Email or password is incorrect." });
   }
   const { rows: [user] } = await query(
@@ -119,6 +119,7 @@ accounts.post("/change-password", strictLimiter, requireTurnstile, accountRoute(
 accounts.post(["/forgot-password", "/door/:orgId/forgot-password"], strictLimiter, requireTurnstile, accountRoute(async (req, res) => {
   if (!mailEnabled) return res.status(503).json({ error: "Email delivery is temporarily unavailable." });
   const email = emailAddress(req.body.email);
+  if (!validEmail(email)) return res.status(400).json({ error: "Enter a valid account email address." });
   const token = randomBytes(32).toString("base64url");
   await transact(async (client) => {
     const { rows: [user] } = await client.query(

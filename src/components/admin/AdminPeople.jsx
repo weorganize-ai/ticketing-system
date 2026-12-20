@@ -111,9 +111,9 @@ export default function AdminPeople() {
         </>}
       >
         <form id="admin-person-form" className="form-grid admin-dialog-form" onSubmit={save}>
-          <Field label="Name" htmlFor="admin-person-name"><input required id="admin-person-name" value={form.name} onChange={(event) => setForm({ ...form, name: event.target.value })} autoComplete="name" /></Field>
-          <Field label="Email" htmlFor="admin-person-email" hint={dialog.id ? "The current sign-in address" : ""}><input required type="email" id="admin-person-email" value={form.email} disabled={Boolean(dialog.id)} onChange={(event) => setForm({ ...form, email: event.target.value })} /></Field>
-          <Field label="Role" htmlFor="admin-person-role"><select id="admin-person-role" value={form.role} onChange={(event) => setForm({ ...form, role: event.target.value })}>{roles.map((item) => <option key={item} value={item}>{ROLES[item]}</option>)}</select></Field>
+          <Field label="Name" htmlFor="admin-person-name"><input required id="admin-person-name" maxLength={160} value={form.name} onChange={(event) => setForm({ ...form, name: event.target.value })} autoComplete="name" placeholder="Enter full name" /></Field>
+          <Field label="Email" htmlFor="admin-person-email" hint={dialog.id ? "The current sign-in address" : ""}><input required type="email" id="admin-person-email" maxLength={254} value={form.email} disabled={Boolean(dialog.id)} onChange={(event) => setForm({ ...form, email: event.target.value })} placeholder="team@example.com" /></Field>
+          <Field label="Role" htmlFor="admin-person-role"><select id="admin-person-role" required value={form.role} onChange={(event) => setForm({ ...form, role: event.target.value })}>{roles.map((item) => <option key={item} value={item}>{ROLES[item]}</option>)}</select></Field>
           {platform && form.role !== "platform" && <Field label="Organization" htmlFor="admin-person-org"><select required id="admin-person-org" value={form.orgId} onChange={(event) => setForm({ ...form, orgId: event.target.value })}><option value="">Choose organization</option>{db.organizations.map((organization) => <option value={organization.id} key={organization.id}>{organization.name}</option>)}</select></Field>}
           {!dialog.id && <NewPasswordFields
             label="Initial password"

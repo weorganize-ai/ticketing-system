@@ -3,11 +3,13 @@ import { useParams, useNavigate, Link } from "react-router-dom";
 import { useAuth } from "../../context/AuthContext.jsx";
 import { useData } from "../../context/DataContext.jsx";
 import { toLocalInput, money } from "../../lib/format.js";
-import { Card, Notice, Field, StatusBadge, Empty } from "../../components/ui.jsx";
+import { Card, Notice, Field, RequiredMark, StatusBadge, Empty } from "../../components/ui.jsx";
 import { AdminConfirmDialog, AdminPageHeader, AdminPanel, AdminProgress } from "../../components/admin/AdminUI.jsx";
 import AdminIcon from "../../components/admin/AdminIcon.jsx";
 import Poster from "../../components/Poster.jsx";
 import { EVENT_CATEGORIES } from "../../lib/eventCategories.js";
+import { MAX_DESCRIPTION_LENGTH, MAX_INTEGER, MAX_NAME_LENGTH, validInteger, validPrice } from "../../lib/formValidation.js";
+import { validContactPhone } from "../../lib/contactPhone.js";
 
 const COLORS = ["#2b2a24", "#3a2f5a", "#26423a", "#5a452b", "#4a2b2b", "#2b3a4a"];
 const SAMPLE_TIERS = [
@@ -145,6 +147,7 @@ function EventEditorContent({ id }) {
   }
 
   const tiers = existing ? select.tiersFor(existing.id) : [];
+  const ticketsSold = tiers.reduce((total, tier) => total + tier.sold, 0);
 
   return (
     <>
@@ -172,27 +175,27 @@ function EventEditorContent({ id }) {
       <form onSubmit={save}>
         <div className="form-grid">
           <Field label="Title" htmlFor="t">
-            <input id="t" required value={form.title} onChange={set("title")} placeholder="Event name" />
+            <input id="t" required maxLength={MAX_NAME_LENGTH} value={form.title} onChange={set("title")} placeholder="Event name" />
           </Field>
           <Field label="Description" htmlFor="d">
-            <textarea id="d" value={form.description} onChange={set("description")} />
+            <textarea id="d" maxLength={MAX_DESCRIPTION_LENGTH} value={form.description} onChange={set("description")} placeholder="Describe the event and what attendees can expect" />
           </Field>
           <div className="form-2col">
             <Field label="Category" htmlFor="c">
-              <input id="c" list="event-categories" value={form.category} onChange={set("category")} placeholder="Music, Gala, Arts…" />
+              <input id="c" list="event-categories" maxLength={120} value={form.category} onChange={set("category")} placeholder="Music, Gala, Arts…" />
               <datalist id="event-categories">{EVENT_CATEGORIES.map((category) => <option key={category} value={category} />)}</datalist>
             </Field>
-            <Field label="Date & time" htmlFor="dt">
+            <Field label="Date & time" htmlFor="dt" hint="Choose the event start date and time.">
               <input id="dt" required type="datetime-local" value={form.date} onChange={set("date")} />
             </Field>
             <Field label="Venue" htmlFor="v">
-              <input id="v" value={form.venue} onChange={set("venue")} />
+              <input id="v" maxLength={200} value={form.venue} onChange={set("venue")} placeholder="Venue name" />
             </Field>
             <Field label="Address" htmlFor="a">
-              <input id="a" value={form.address} onChange={set("address")} />
+              <input id="a" maxLength={500} value={form.address} onChange={set("address")} placeholder="Street address, city, postcode" />
             </Field>
-            <Field label="Capacity" htmlFor="cap">
-              <input id="cap" type="number" min="0" value={form.capacity} onChange={set("capacity")} />
+            <Field label="Capacity" htmlFor="cap" validate={(value) => Number(value) > 0 && Number(value) < ticketsSold ? `Capacity cannot be less than the ${ticketsSold} tickets already sold.` : ""}>
+              <input id="cap" type="number" min="0" max={MAX_INTEGER} step="1" value={form.capacity} onChange={set("capacity")} placeholder="100" />
             </Field>
             <Field label="Cover colour">
               <div className="row">
@@ -218,8 +221,8 @@ function EventEditorContent({ id }) {
               <Field label="Public contact email" htmlFor="event-contact-email">
                 <input id="event-contact-email" type="email" autoComplete="section-event email" required={isNew} maxLength={254} value={form.contactEmail} onChange={set("contactEmail")} placeholder="events@example.com" />
               </Field>
-              <Field label="Public contact phone" htmlFor="event-contact-phone" hint="Include the country code.">
-                <input id="event-contact-phone" type="tel" autoComplete="section-event tel" required={isNew} maxLength={40} value={form.contactPhone} onChange={set("contactPhone")} placeholder="+91" />
+              <Field label="Public contact phone" htmlFor="event-contact-phone" hint="Include the country code." validate={(value) => value.trim() && !validContactPhone(value.trim()) ? "Enter a valid public contact phone number with 7–15 digits." : ""}>
+                <input id="event-contact-phone" type="tel" autoComplete="section-event tel" required={isNew} maxLength={40} value={form.contactPhone} onChange={set("contactPhone")} placeholder="+91 98765 43210" />
               </Field>
             </div>
           </fieldset>
@@ -315,7 +318,9 @@ function TierManager({ eventId, tiers, capacity }) {
   const [draft, setDraft] = useState(blank);
   const [editing, setEditing] = useState(null);
   const [err, setErr] = useState(null);
+  const [editError, setEditError] = useState(null);
   const [adding, setAdding] = useState(false);
+  const [savingEdit, setSavingEdit] = useState(false);
   const remaining = Math.max(0, capacity - tiers.reduce((total, tier) => total + tier.inventory, 0));
 
   const setD = (k) => (e) => setDraft((d) => ({ ...d, [k]: e.target.value }));
@@ -344,36 +349,47 @@ function TierManager({ eventId, tiers, capacity }) {
   }
 
   async function saveEdit(t) {
-    await actions.updateTier(t.id, {
-      name: editing.name,
-      description: editing.description,
-      priceCents: Math.round(Number(editing.price) * 100),
-      inventory: Number(editing.inventory),
-      maxPerOrder: Number(editing.maxPerOrder),
-    });
-    setEditing(null);
+    if (savingEdit) return;
+    setEditError(null);
+    if (!editing.name.trim() || editing.name.length > MAX_NAME_LENGTH) return setEditError("Enter a ticket tier name of up to 120 characters.");
+    if (!validPrice(editing.price)) return setEditError("Enter a non-negative price with up to two decimal places.");
+    if (!editing.inventory.trim() || !validInteger(Number(editing.inventory), t.sold)) return setEditError(`Inventory must be a whole number and at least ${t.sold} (tickets already sold).`);
+    if (!editing.maxPerOrder.trim() || !validInteger(Number(editing.maxPerOrder), 1)) return setEditError("Max per order must be a positive whole number.");
+    setSavingEdit(true);
+    try {
+      await actions.updateTier(t.id, {
+        name: editing.name.trim(),
+        description: editing.description,
+        priceCents: Math.round(Number(editing.price) * 100),
+        inventory: Number(editing.inventory),
+        maxPerOrder: Number(editing.maxPerOrder),
+      });
+      setEditing(null);
+    } catch (error) { setEditError(error.message); }
+    finally { setSavingEdit(false); }
   }
 
   return (
     <Card title="Ticket tiers" className="" >
       {tiers.length > 0 && (
         <div className="table-wrap" style={{ marginBottom: "var(--sp-5)" }}>
+          {editing && editError && <Notice kind="error">{editError}</Notice>}
           <table className="table">
             <thead>
-              <tr><th>Name</th><th>Price</th><th>Sold / Inventory</th><th>Max/order</th><th></th></tr>
+              <tr><th>Name{editing && <RequiredMark />}</th><th>Price{editing && <RequiredMark />}</th><th>Sold / Inventory{editing && <RequiredMark />}</th><th>Max/order{editing && <RequiredMark />}</th><th></th></tr>
             </thead>
             <tbody>
               {tiers.map((t) =>
                 editing?.id === t.id ? (
                   <tr key={t.id}>
-                    <td><input value={editing.name} onChange={(e) => setEditing({ ...editing, name: e.target.value })} /></td>
-                    <td><input type="number" step="0.01" value={editing.price} onChange={(e) => setEditing({ ...editing, price: e.target.value })} /></td>
-                    <td><input type="number" value={editing.inventory} onChange={(e) => setEditing({ ...editing, inventory: e.target.value })} /></td>
-                    <td><input type="number" value={editing.maxPerOrder} onChange={(e) => setEditing({ ...editing, maxPerOrder: e.target.value })} /></td>
+                    <td><input aria-label="Ticket tier name" required maxLength={MAX_NAME_LENGTH} placeholder="General Admission" value={editing.name} onChange={(e) => setEditing({ ...editing, name: e.target.value })} /></td>
+                    <td><input aria-label="Price (USD)" placeholder="25.00" type="number" required min="0" max={MAX_INTEGER / 100} step="0.01" value={editing.price} onChange={(e) => setEditing({ ...editing, price: e.target.value })} /></td>
+                    <td><input aria-label="Inventory" placeholder="100" type="number" required min={t.sold} max={MAX_INTEGER} step="1" value={editing.inventory} onChange={(e) => setEditing({ ...editing, inventory: e.target.value })} /></td>
+                    <td><input aria-label="Max per order" placeholder="8" type="number" required min="1" max={MAX_INTEGER} step="1" value={editing.maxPerOrder} onChange={(e) => setEditing({ ...editing, maxPerOrder: e.target.value })} /></td>
                     <td>
                       <div className="row" style={{ flexWrap: "nowrap" }}>
-                        <button className="btn btn-primary btn-sm" onClick={() => saveEdit(t)}>Save</button>
-                        <button className="btn btn-secondary btn-sm" onClick={() => setEditing(null)}>Cancel</button>
+                        <button className="btn btn-primary btn-sm" disabled={savingEdit} onClick={() => saveEdit(t)}>Save</button>
+                        <button className="btn btn-secondary btn-sm" disabled={savingEdit} onClick={() => { setEditing(null); setEditError(null); }}>Cancel</button>
                       </div>
                     </td>
                   </tr>
@@ -388,7 +404,7 @@ function TierManager({ eventId, tiers, capacity }) {
                     <td>{t.maxPerOrder}</td>
                     <td style={{ textAlign: "right" }}>
                       <div className="row" style={{ justifyContent: "flex-end", flexWrap: "nowrap" }}>
-                        <button className="btn btn-secondary btn-sm" onClick={() => setEditing({ id: t.id, name: t.name, description: t.description, price: (t.priceCents / 100).toString(), inventory: t.inventory.toString(), maxPerOrder: t.maxPerOrder.toString() })}>Edit</button>
+                        <button className="btn btn-secondary btn-sm" disabled={savingEdit} onClick={() => { setEditError(null); setEditing({ id: t.id, name: t.name, description: t.description, price: (t.priceCents / 100).toString(), inventory: t.inventory.toString(), maxPerOrder: t.maxPerOrder.toString() }); }}>Edit</button>
                         <button className="btn btn-danger btn-sm" onClick={() => actions.deleteTier(t.id)} disabled={t.sold > 0} title={t.sold > 0 ? "Can't delete — tickets sold" : ""}>Delete</button>
                       </div>
                     </td>
@@ -424,12 +440,12 @@ function TierManager({ eventId, tiers, capacity }) {
       <form onSubmit={add} className="form-grid">
         <h3 style={{ marginTop: 0 }}>Add a tier</h3>
         <div className="form-2col">
-          <Field label="Name" htmlFor="new-tier-name"><input required id="new-tier-name" value={draft.name} onChange={setD("name")} placeholder="General Admission" /></Field>
-          <Field label="Price (USD)" htmlFor="new-tier-price"><input id="new-tier-price" type="number" step="0.01" min="0" value={draft.price} onChange={setD("price")} placeholder="25.00" /></Field>
-          <Field label="Inventory" htmlFor="new-tier-inventory"><input id="new-tier-inventory" type="number" min="0" value={draft.inventory} onChange={setD("inventory")} placeholder="100" /></Field>
-          <Field label="Max per order" htmlFor="new-tier-max"><input id="new-tier-max" type="number" min="1" value={draft.maxPerOrder} onChange={setD("maxPerOrder")} /></Field>
+          <Field label="Name" htmlFor="new-tier-name"><input required id="new-tier-name" maxLength={MAX_NAME_LENGTH} value={draft.name} onChange={setD("name")} placeholder="General Admission" /></Field>
+          <Field label="Price (USD)" htmlFor="new-tier-price" hint="Leave blank or enter 0 for free tickets." validate={(value) => value && !validPrice(value) ? "Enter a non-negative price with up to two decimal places." : ""}><input id="new-tier-price" type="number" step="0.01" min="0" max={MAX_INTEGER / 100} value={draft.price} onChange={setD("price")} placeholder="25.00" /></Field>
+          <Field label="Inventory" htmlFor="new-tier-inventory"><input id="new-tier-inventory" type="number" min="0" max={MAX_INTEGER} step="1" value={draft.inventory} onChange={setD("inventory")} placeholder="100" /></Field>
+          <Field label="Max per order" htmlFor="new-tier-max"><input id="new-tier-max" type="number" min="1" max={MAX_INTEGER} step="1" value={draft.maxPerOrder} onChange={setD("maxPerOrder")} placeholder="8" /></Field>
         </div>
-        <Field label="Description" htmlFor="new-tier-description"><input id="new-tier-description" value={draft.description} onChange={setD("description")} placeholder="What's included" /></Field>
+        <Field label="Description" htmlFor="new-tier-description"><input id="new-tier-description" maxLength={MAX_DESCRIPTION_LENGTH} value={draft.description} onChange={setD("description")} placeholder="What's included" /></Field>
         {err && <Notice kind="error">{err}</Notice>}
         <div><button className="btn btn-primary" disabled={adding}><AdminIcon name="plus" /> {adding ? "Adding…" : "Add tier"}</button></div>
       </form>

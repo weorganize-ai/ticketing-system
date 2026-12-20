@@ -135,7 +135,7 @@ export default function DoorScanner() {
               <p className="muted">Enter your door PIN to begin checking guests in.</p>
               <form className="door-form" onSubmit={openScanner}>
                 <Field label="Door PIN" htmlFor="pin">
-                  <input id="pin" type="password" value={pin} onChange={(e) => setPin(e.target.value.replace(/\D/g, ""))} inputMode="numeric" minLength={4} maxLength={8} placeholder="••••••" autoFocus required />
+                  <input id="pin" type="password" value={pin} onChange={(e) => setPin(e.target.value.replace(/\D/g, ""))} inputMode="numeric" pattern="[0-9]{4,8}" minLength={4} maxLength={8} placeholder="Enter 4–8 digit PIN" autoFocus required />
                 </Field>
                 {pinErr && <Notice kind="error">{pinErr}</Notice>}
                 <button className="btn btn-primary btn-block" disabled={accessBusy}>{accessBusy ? "Opening…" : "Open scanner"} <AdminIcon name="arrow" /></button>
@@ -156,7 +156,7 @@ export default function DoorScanner() {
               </div>
               <form className="door-form door-manual" onSubmit={(event) => { event.preventDefault(); submitScan(code); }}>
                 <Field label="Ticket token" htmlFor="code" hint="Scan or enter the unique token to admit a guest. Enter a ticket ID to review its entry details.">
-                  <input id="code" value={code} onChange={(e) => setCode(e.target.value)} placeholder="Enter ticket token or ID" autoComplete="off" autoCapitalize="none" spellCheck={false} maxLength={128} enterKeyHint="go" />
+                  <input id="code" required value={code} onChange={(e) => setCode(e.target.value)} placeholder="Enter ticket token or ID" autoComplete="off" autoCapitalize="none" spellCheck={false} maxLength={128} enterKeyHint="go" />
                 </Field>
                 <div className="door-manual-actions">
                   <button type="submit" className="btn btn-primary" disabled={busy || accessBusy || relatedBusy || !code.trim()}><AdminIcon name="check" /> Check in with token</button>

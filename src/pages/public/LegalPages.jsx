@@ -94,7 +94,7 @@ export function PrivacyPage() {
       id: "information", title: "Information we collect",
       content: <><p>The information we handle depends on how you use Ticketing.</p><ul>
         <li><strong>Bookings.</strong> Your name, email address, attendee names for individual tickets, selected event and ticket quantities, order details, ticket identifiers and admission status.</li>
-        <li><strong>Organizer registration.</strong> Organization name, contact email, public slug, website and event or organization descriptions.</li>
+        <li><strong>Organizer registration.</strong> Organization name, contact email, contact number, public slug, website and event or organization descriptions. We use the registration contact number for organization administration.</li>
         <li><strong>Accounts.</strong> Account name, email, role and associated organization.</li>
         <li><strong>Event entry.</strong> Ticket code, guest name, check-in time and the door where a ticket was checked.</li>
         <li><strong>Technical information.</strong> Information such as IP addresses and browser signals used for request handling, rate limiting and bot detection.</li>

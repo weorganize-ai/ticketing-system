@@ -21,7 +21,7 @@ export default function PlatformOrganizations() {
     eventCount: db.events.filter((event) => event.orgId === org.id).length,
     revenue: salesSummary(db.orders.filter((order) => order.orgId === org.id)).revenue,
   }));
-  const orgs = organizations.filter((org) => (filter === "all" || org.status === filter) && matchesSearch(query, org.name, org.slug, org.contactEmail));
+  const orgs = organizations.filter((org) => (filter === "all" || org.status === filter) && matchesSearch(query, org.name, org.slug, org.contactEmail, org.contactPhone));
   const count = (status) => status === "all" ? organizations.length : organizations.filter((org) => org.status === status).length;
 
   async function changeStatus(org) {
@@ -34,7 +34,7 @@ export default function PlatformOrganizations() {
 
   return (
     <>
-      <AdminPageHeader title="Organizations" description="Review organizer applications and manage the organizations on your platform." actions={<button className="btn btn-secondary" onClick={() => downloadCsv("ticketing-organizations.csv", ["Organization", "Slug", "Contact", "Status", "Events", "Revenue USD", "Joined"], orgs.map((org) => [org.name, org.slug, org.contactEmail, org.status, org.eventCount, org.revenue / 100, org.createdAt]))}><AdminIcon name="download" /> Export CSV</button>} />
+      <AdminPageHeader title="Organizations" description="Review organizer applications and manage the organizations on your platform." actions={<button className="btn btn-secondary" onClick={() => downloadCsv("ticketing-organizations.csv", ["Organization", "Slug", "Contact", "Contact number", "Status", "Events", "Revenue USD", "Joined"], orgs.map((org) => [org.name, org.slug, org.contactEmail, org.contactPhone, org.status, org.eventCount, org.revenue / 100, org.createdAt]))}><AdminIcon name="download" /> Export CSV</button>} />
       <div className="admin-metrics">
         <AdminMetric label="Total organizations" value={count("all")} icon="building" color="green" note="Registered organizations" />
         <AdminMetric label="Active" value={count("active")} icon="check" color="blue" note="Can publish events" />
@@ -47,7 +47,7 @@ export default function PlatformOrganizations() {
         <div className="admin-toolbar"><AdminSearch value={query} onChange={setQuery} placeholder="Search by name, slug or contact" label="Search organizations" /></div>
         <AdminTable rows={orgs} resetKey={`${filter}|${query}`} columns={[
           { key: "name", label: "Organization", sortValue: (org) => org.name, render: (org) => <div className="admin-identity"><AdminAvatar name={org.name} /><div><Link className="admin-identity-title" to={`/platform/organizations/${org.id}`}>{org.name}</Link><span className="admin-identity-subtitle">/{org.slug}</span></div></div> },
-          { key: "contact", label: "Contact", render: (org) => <span className="muted">{org.contactEmail || "—"}</span> },
+          { key: "contact", label: "Contact", render: (org) => <div><span className="muted">{org.contactEmail || "—"}</span>{org.contactPhone && <span className="admin-identity-subtitle">{org.contactPhone}</span>}</div> },
           { key: "status", label: "Status", sortValue: (org) => org.status, render: (org) => <StatusBadge status={org.status} /> },
           { key: "events", label: "Events", sortValue: (org) => org.eventCount, render: (org) => org.eventCount },
           { key: "revenue", label: "Revenue", sortValue: (org) => org.revenue, render: (org) => <strong>{money(org.revenue)}</strong> },

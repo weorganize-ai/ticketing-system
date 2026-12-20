@@ -29,6 +29,7 @@ CREATE TABLE organizations (
   slug          TEXT NOT NULL UNIQUE CHECK (slug ~ '^[a-z0-9]+(-[a-z0-9]+)*$'),
   description   TEXT NOT NULL DEFAULT '',
   contact_email TEXT NOT NULL DEFAULT '',
+  contact_phone TEXT NOT NULL DEFAULT '',
   website       TEXT NOT NULL DEFAULT '',
   status        TEXT NOT NULL DEFAULT 'pending'
                   CHECK (status IN ('pending', 'active', 'inactive')),

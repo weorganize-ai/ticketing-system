@@ -3,7 +3,8 @@ import { Link, useSearchParams } from "react-router-dom";
 import { api } from "../../data/api.js";
 import { useData } from "../../context/DataContext.jsx";
 import { dateTime } from "../../lib/format.js";
-import { Notice } from "../../components/ui.jsx";
+import { validEmail } from "../../lib/formValidation.js";
+import { Field, Notice } from "../../components/ui.jsx";
 import Turnstile, { useTurnstile } from "../../components/Turnstile.jsx";
 import ExperienceIcon from "../../components/ExperienceIcon.jsx";
 import InfoPageHeader from "../../components/InfoPageHeader.jsx";
@@ -121,7 +122,7 @@ export function FaqPage() {
 const TOPICS = ["Tickets", "Payments & refunds", "Hosting events", "Privacy & data", "Other"];
 
 function emailLink(value) {
-  return /^[^\s@<>?&]+@[^\s@<>?&]+\.[^\s@<>?&]+$/.test(value || "")
+  return validEmail(value)
     ? `mailto:${encodeURIComponent(value).replace("%40", "@")}`
     : null;
 }
@@ -268,11 +269,11 @@ function ContactForm({ recipient, lookup, initialTopic, showRecipientEmail }) {
       {mailTo ? (
         <div className="form-grid">
           <div className="form-2col">
-            <label className="field">Full name<input required autoComplete="name" value={name} maxLength={120} onChange={(event) => setName(event.target.value)} placeholder="Your name" /></label>
-            <label className="field">Email address<input type="email" required autoComplete="email" value={email} maxLength={200} onChange={(event) => setEmail(event.target.value)} placeholder="you@example.com" /></label>
+            <Field label="Full name" htmlFor="contact-name"><input id="contact-name" required autoComplete="name" value={name} maxLength={120} onChange={(event) => setName(event.target.value)} placeholder="Your full name" /></Field>
+            <Field label="Email address" htmlFor="contact-email"><input id="contact-email" type="email" required autoComplete="email" value={email} maxLength={254} onChange={(event) => setEmail(event.target.value)} placeholder="you@example.com" /></Field>
           </div>
-          <label className="field">Topic<select value={topic} onChange={(event) => setTopic(event.target.value)}>{TOPICS.map((item) => <option key={item}>{item}</option>)}</select></label>
-          <label className="field">Your message<textarea required maxLength={2000} rows={6} value={message} onChange={(event) => setMessage(event.target.value)} placeholder="Tell us how we can help..." /></label>
+          <Field label="Topic" htmlFor="contact-topic"><select id="contact-topic" required value={topic} onChange={(event) => setTopic(event.target.value)}>{TOPICS.map((item) => <option key={item}>{item}</option>)}</select></Field>
+          <Field label="Your message" htmlFor="contact-message"><textarea id="contact-message" required maxLength={2000} rows={6} value={message} onChange={(event) => setMessage(event.target.value)} placeholder="Tell us how we can help..." /></Field>
           <Turnstile {...verification.widgetProps} />
           {error && <Notice kind="error">{error}</Notice>}
           <p className="form-note">Keep payment card details, QR codes, and admission tokens out of your message. Read our <Link to="/privacy-policy">Privacy Policy</Link>.</p>

@@ -76,7 +76,7 @@ export default function LoginPage({ doorStaff = false }) {
         <p>{doorStaff ? `Sign in to the door workspace for ${organization.name}.` : "Enter your account email and password to continue."}</p>
         <form className="form-grid" onSubmit={submit}>
           <Field label="Email" htmlFor="em">
-            <input id="em" type="email" required value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@example.com" autoComplete="username" />
+            <input id="em" type="email" required maxLength={254} value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@example.com" autoComplete="username" />
           </Field>
           <PasswordField current value={password} onChange={setPassword} />
           <Link to={doorStaff ? doorPath(orgId, "forgot-password") : "/forgot-password"}>Set or reset your password</Link>

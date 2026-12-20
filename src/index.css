@@ -537,6 +537,12 @@ main.page {
   font-size: var(--fs-13);
   font-weight: 400;
 }
+.required-mark::before {
+  content: "*";
+  color: var(--red-text);
+  margin-inline-start: 0.3em;
+  font-weight: 750;
+}
 .field-error {
   color: var(--red-text);
   font-size: var(--fs-14);
