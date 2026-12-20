@@ -20,7 +20,8 @@ api.use(async (req, res) => {
     ({ drainEmailOutbox } = await import("../server/mail/outbox.js"));
     await server.initializeDatabase();
   } catch (error) {
-    console.error("Ticketing API initialization failed:", error.code || error.message);
+    // DNS errors carry the failing hostname without the connection credentials.
+    console.error("Ticketing API initialization failed:", error.code || error.message, error.hostname ? `host=${error.hostname}` : "");
     res.statusCode = 503;
     res.setHeader("Content-Type", "application/json");
     res.setHeader("Cache-Control", "no-store");

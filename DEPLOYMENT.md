@@ -55,6 +55,21 @@ If health returns 503, inspect the Vercel function runtime logs and confirm
 `DATABASE_URL`, `SESSION_SECRET` and the Supabase pooler connection. If it returns
 404, confirm the deployment includes `api/index.js` and `vercel.json`.
 
+### Fix `ENOTFOUND` on Vercel
+
+If the function logs a DNS error for a `db.<project-ref>.supabase.co` hostname,
+open **Connect → Transaction pooler** in Supabase and copy the entire URI. The
+direct database host can be IPv6-only, while the shared pooler supports IPv4.
+Use the pooler username, which includes the project reference, and port `6543`.
+
+```text
+postgresql://postgres.<project-ref>:<URL-encoded-password>@<pooler-host>:6543/postgres
+```
+
+Replace `DATABASE_URL` in Vercel **Settings → Environment Variables** for the
+environment that is failing, then redeploy. Use the current Supabase database
+password. Open `/api/health` on the new deployment to verify the connection.
+
 Vercel references: [Vite deployment](https://vercel.com/docs/frameworks/frontend/vite),
 [Node.js Functions](https://vercel.com/docs/functions/runtimes/node-js), and
 [Supabase connection methods](https://supabase.com/docs/guides/database/connecting-to-postgres).
