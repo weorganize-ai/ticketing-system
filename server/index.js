@@ -5,6 +5,9 @@
 // modeled on the kkrgenai security stack.
 import "dotenv/config";
 import crypto from "node:crypto";
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
 import express from "express";
 import cors from "cors";
 import helmet from "helmet";
@@ -27,6 +30,11 @@ import { parseEventForm, prepareEventCover, saveEventCover } from "./event-cover
 import { accountEmail, bookingEmail, contactEmail as contactMessage, eventEmail, organizationEmail } from "./mail/templates.js";
 
 const isProd = process.env.NODE_ENV === "production";
+// Split hosting (frontend and API on different origins) needs cross-site
+// cookies: SameSite=None + Secure. Single-origin hosting keeps Lax.
+const crossSite = process.env.CROSS_SITE === "true";
+const cookieSecure = isProd || process.env.NODE_SECURE === "true" || crossSite;
+const cookieSameSite = crossSite ? "none" : "lax";
 const testPaymentEnabled = !isProd && process.env.ENABLE_TEST_PAYMENT === "true";
 const localTestPayment = (req) => testPaymentEnabled && /^(::1|(::ffff:)?127\.0\.0\.1)$/.test(req.ip);
 if (isProd && !process.env.SESSION_SECRET?.trim()) throw new Error("Set SESSION_SECRET before running in production.");
@@ -109,8 +117,8 @@ app.use(
     saveUninitialized: false,
     cookie: {
       httpOnly: true,
-      sameSite: "lax",
-      secure: isProd || process.env.NODE_SECURE === "true",
+      sameSite: cookieSameSite,
+      secure: cookieSecure,
       maxAge: 1000 * 60 * 60 * 24,
     },
   })
@@ -1156,6 +1164,22 @@ app.get("/api/config", (req, res) =>
     supportEmail: supportRecipient,
   })
 );
+
+// ---------- Serve the built frontend (single-service deployment) ----------
+// When ../dist exists (after `npm run build`), this same Node server serves the
+// React app and the API from one origin — no CORS, same-site cookies, every
+// feature (sessions, CSRF, email worker, image processing, Stripe webhook)
+// intact. API routes are all registered above, so the SPA fallback only catches
+// non-/api paths.
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const distDir = path.resolve(__dirname, "..", "dist");
+if (fs.existsSync(path.join(distDir, "index.html"))) {
+  app.use(express.static(distDir));
+  app.get(/^(?!\/api(?:\/|$)).*/, (_req, res) =>
+    res.sendFile(path.join(distDir, "index.html"))
+  );
+  console.log("Serving built frontend from", distDir);
+}
 
 const port = process.env.PORT || 4000;
 // Upgrade existing databases without resetting purchases or check-in history.

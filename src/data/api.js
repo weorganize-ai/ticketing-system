@@ -1,7 +1,14 @@
 // Client for the Express/PostgreSQL API.
 // Sends the session cookie (credentials) and a CSRF token on every
 // state-changing request, mirroring the server's double-submit protection.
-const BASE = import.meta.env.VITE_API_URL || "http://localhost:4000";
+//
+// BASE resolution:
+//   - VITE_API_URL set  -> use it (split hosting: frontend and API on
+//     different origins, e.g. Vercel frontend + separate API host).
+//   - not set in a build -> "" (same-origin): the API is served from the same
+//     host as the page. This is the default so production never points at
+//     localhost. For local dev, set VITE_API_URL=http://localhost:4000 in .env.
+const BASE = import.meta.env.VITE_API_URL ?? "";
 
 export function eventCoverUrl(path) {
   return path ? `${BASE}${path}` : null;

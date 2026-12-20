@@ -10,6 +10,8 @@
     "dev:all": "concurrently --kill-others-on-fail -n web,api -c cyan,green \"vite\" \"node server/index.js\"",
     "db:init": "node server/db/init.js",
     "build": "vite build",
+    "start": "node server/index.js",
+    "serve": "npm run build && node server/index.js",
     "preview": "vite preview"
   },
   "dependencies": {

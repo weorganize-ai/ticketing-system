@@ -10,8 +10,14 @@
 import crypto from "node:crypto";
 import { doubleCsrf } from "csrf-csrf";
 
+const crossSite = process.env.CROSS_SITE === "true";
 const secure =
-  process.env.NODE_ENV === "production" || process.env.NODE_SECURE === "true";
+  process.env.NODE_ENV === "production" ||
+  process.env.NODE_SECURE === "true" ||
+  crossSite;
+const sameSite = crossSite ? "none" : "lax";
+// The __Host- prefix requires Secure + Path=/ + no Domain, which also holds for
+// a cross-site SameSite=None cookie, so it is safe to keep when secure.
 const cookieName = secure ? "__Host-tk.x-csrf-token" : "tk.x-csrf-token";
 const secret =
   process.env.CSRF_SECRET ||
@@ -24,7 +30,7 @@ const { generateToken, doubleCsrfProtection } = doubleCsrf({
   getSecret: () => secret,
   getSessionIdentifier: (req) => req.sessionID || "anonymous",
   cookieName,
-  cookieOptions: { httpOnly: true, secure, sameSite: "lax", path: "/" },
+  cookieOptions: { httpOnly: true, secure, sameSite, path: "/" },
   getCsrfTokenFromRequest: (req) => req.headers["x-csrf-token"],
 });
 
