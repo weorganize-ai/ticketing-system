@@ -5,6 +5,7 @@ import { useAuth } from "./context/AuthContext.jsx";
 import PublicLayout from "./components/PublicLayout.jsx";
 import ProtectedRoute from "./components/ProtectedRoute.jsx";
 import { Notice } from "./components/ui.jsx";
+import Loader from "./components/Loader.jsx";
 
 import LandingPage from "./pages/public/LandingPage.jsx";
 import EventsPage from "./pages/public/EventsPage.jsx";
@@ -43,7 +44,7 @@ import { doorPath } from "./lib/doorAccess.js";
 function DoorWorkspace() {
   const { user, loading } = useAuth();
   const { orgId } = useParams();
-  if (loading) return <p role="status" className="container muted">Loading your account…</p>;
+  if (loading) return <div className="container"><Loader label="Loading your account" /></div>;
   if (!orgId) return <Navigate to={user?.role === "door" ? doorPath(user.orgId, "scanner") : "/door/sign-in"} replace />;
   if (user?.role !== "door" || user.orgId !== orgId) return <Navigate to={doorPath(orgId)} replace />;
   return <DoorScanner key={user.id} />;
@@ -51,7 +52,7 @@ function DoorWorkspace() {
 
 function Splash({ children }) {
   return (
-    <div style={{ minHeight: "100dvh", display: "grid", placeItems: "center", padding: "var(--sp-6)" }}>
+    <div className="splash">
       <div style={{ maxWidth: "32rem", width: "100%" }}>{children}</div>
     </div>
   );
@@ -62,7 +63,7 @@ export default function App() {
   const { authError } = useAuth();
 
   if (loading) {
-    return <Splash><p className="muted" style={{ textAlign: "center" }}>Loading…</p></Splash>;
+    return <Splash><Loader fullscreen label="Loading" /></Splash>;
   }
   if (error) {
     return (

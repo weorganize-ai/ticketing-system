@@ -1647,6 +1647,163 @@ main.page {
   color: var(--mute);
 }
 
+/* ---------- 12. Loaders & skeletons ---------- */
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+.loader {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--sp-4);
+  padding: var(--sp-7) var(--sp-5);
+  text-align: center;
+}
+.loader-full {
+  min-height: 60dvh;
+}
+.loader-badge {
+  position: relative;
+  display: grid;
+  place-items: center;
+}
+.loader-ring {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: conic-gradient(
+    from 0deg,
+    var(--gold) 0deg,
+    var(--green) 150deg,
+    rgba(201, 162, 39, 0) 300deg
+  );
+  -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 6px), #000 calc(100% - 6px));
+  mask: radial-gradient(farthest-side, transparent calc(100% - 6px), #000 calc(100% - 6px));
+  animation: loader-spin 0.9s linear infinite;
+}
+.loader-mark {
+  width: 46%;
+  height: 46%;
+  color: var(--gold);
+  animation: loader-pulse 1.4s ease-in-out infinite;
+}
+.loader-brand {
+  margin: 0;
+  font-size: var(--fs-20);
+  font-weight: 800;
+  letter-spacing: -0.01em;
+  color: var(--ink);
+}
+.loader-label {
+  margin: 0;
+  color: var(--mute);
+  font-size: var(--fs-15);
+  font-weight: 700;
+  letter-spacing: 0.01em;
+}
+.loader-full .loader-label {
+  margin-top: calc(-1 * var(--sp-2));
+}
+.loader-dots {
+  display: inline-flex;
+  gap: 3px;
+  margin-left: 2px;
+}
+.loader-dots i {
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: var(--green);
+  display: inline-block;
+  animation: loader-bounce 1.2s ease-in-out infinite;
+}
+.loader-dots i:nth-child(2) {
+  animation-delay: 0.15s;
+}
+.loader-dots i:nth-child(3) {
+  animation-delay: 0.3s;
+}
+
+/* full-page splash backdrop */
+.splash {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  display: grid;
+  place-items: center;
+  padding: var(--sp-6);
+  background:
+    radial-gradient(40rem 24rem at 50% 18%, rgba(201, 162, 39, 0.08), transparent 70%),
+    var(--page);
+}
+
+/* shimmer skeleton */
+.skeleton {
+  background: linear-gradient(
+    90deg,
+    var(--bg3) 25%,
+    #f1efe9 37%,
+    var(--bg3) 63%
+  );
+  background-size: 400% 100%;
+  animation: skeleton-shimmer 1.4s ease infinite;
+}
+
+@keyframes loader-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@keyframes loader-pulse {
+  0%, 100% {
+    transform: scale(0.9);
+    opacity: 0.75;
+  }
+  50% {
+    transform: scale(1.06);
+    opacity: 1;
+  }
+}
+@keyframes loader-bounce {
+  0%, 60%, 100% {
+    transform: translateY(0);
+    opacity: 0.4;
+  }
+  30% {
+    transform: translateY(-5px);
+    opacity: 1;
+  }
+}
+@keyframes skeleton-shimmer {
+  0% {
+    background-position: 100% 0;
+  }
+  100% {
+    background-position: 0 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .loader-ring,
+  .loader-mark,
+  .loader-dots i,
+  .skeleton {
+    animation: none;
+  }
+  .loader-ring {
+    opacity: 0.6;
+  }
+}
+
 /* ---------- 10. Motion ---------- */
 @media (prefers-reduced-motion: no-preference) {
   :where(button, input[type="submit"], input[type="button"]),

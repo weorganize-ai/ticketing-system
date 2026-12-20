@@ -1,4 +1,5 @@
 // Small presentational building blocks shared across pages.
+import Loader from "./Loader.jsx";
 
 export function Card({ title, actions, children, className = "" }) {
   return (
@@ -65,10 +66,6 @@ export function Field({ label, hint, error, children, htmlFor }) {
   );
 }
 
-export function Loading({ label = "Loading…" }) {
-  return (
-    <div className="empty" role="status">
-      {label}
-    </div>
-  );
+export function Loading({ label = "Loading" }) {
+  return <Loader label={label} />;
 }
