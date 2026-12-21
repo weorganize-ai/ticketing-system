@@ -256,10 +256,11 @@ function EventBooking({ slug }) {
             </p>
             {config.testPaymentEnabled && (
               <div className="booking-test-payment">
+                {config.stripeEnabled && <p className="booking-or">or try it out</p>}
                 <button type="submit" value="simulate" className="btn btn-secondary btn-block booking-checkout" disabled={Boolean(busy) || totalSeats === 0 || !verification.ready}>
-                  <ExperienceIcon name="ticket" /> {busy === "simulate" ? "Checking availability…" : "Simulate successful payment"}
+                  <ExperienceIcon name="ticket" /> {busy === "simulate" ? "Checking availability…" : "Book a demo ticket"}
                 </button>
-                <p className="booking-payment-note">Test mode · Issues test tickets without charging money.</p>
+                <p className="booking-payment-note">Demo booking · Issues a sample ticket instantly, no payment taken.</p>
               </div>
             )}
           </section>

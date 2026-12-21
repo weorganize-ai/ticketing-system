@@ -38,6 +38,14 @@ const cookieSecure = isProd || process.env.NODE_SECURE === "true" || crossSite;
 const cookieSameSite = crossSite ? "none" : "lax";
 const testPaymentEnabled = !isProd && process.env.ENABLE_TEST_PAYMENT === "true";
 const localTestPayment = (req) => testPaymentEnabled && /^(::1|(::ffff:)?127\.0\.0\.1)$/.test(req.ip);
+// Demo checkout: an opt-in "book without paying" option that stays available in
+// a live/production deployment (unlike ENABLE_TEST_PAYMENT, which is loopback +
+// dev only). Orders it creates are marked is_test=true so they stay out of real
+// sales figures, but their tickets are fully viewable and admittable so the demo
+// experience is complete. Keep it OFF for a real commercial deployment.
+const demoCheckoutEnabled = process.env.DEMO_CHECKOUT === "true";
+// True where test/demo tickets may be shown, recovered and checked in.
+const allowTestTickets = (req) => demoCheckoutEnabled || localTestPayment(req);
 if (isProd && !process.env.SESSION_SECRET?.trim()) throw new Error("Set SESSION_SECRET before running in production.");
 const app = express();
 app.disable("x-powered-by");
@@ -284,7 +292,7 @@ function publicTicket(ticket, req) {
     isTest: ticket.is_test,
     status: ticket.order_status !== "paid" ? ticket.order_status
       : ticket.event_status === "cancelled" ? "cancelled" : ticket.status,
-    admissionToken: ticket.order_status === "paid" && ticket.event_status !== "cancelled" && (!ticket.is_test || localTestPayment(req)) ? ticket.admission_token : null,
+    admissionToken: ticket.order_status === "paid" && ticket.event_status !== "cancelled" && (!ticket.is_test || allowTestTickets(req)) ? ticket.admission_token : null,
     event: { id: ticket.event_id, title: ticket.title, date: ticket.event_date, venue: ticket.venue, orgId: ticket.org_id },
     tierName: ticket.tier_name,
   };
@@ -432,7 +440,7 @@ app.post("/api/events/:eventId/ticket-recovery/request", strictLimiter, requireT
         [event.id, email, sessionDigest]);
       return existing?.id || challengeId;
     }
-    const { rows: [order] } = await client.query(`${recoverableOrdersSql} LIMIT 1`, [event.id, event.org_id, email, localTestPayment(req)]);
+    const { rows: [order] } = await client.query(`${recoverableOrdersSql} LIMIT 1`, [event.id, event.org_id, email, allowTestTickets(req)]);
     if (order) await queueEmail(client, ticketRecoveryEmail(order.buyer_email, event, otp), `ticket-recovery:${challengeId}`);
     return challengeId;
   });
@@ -460,7 +468,7 @@ app.post("/api/events/:eventId/ticket-recovery/verify", strictLimiter, requireTu
     let queued = 0;
     if (event) {
       const { rows: orders } = await client.query(`${recoverableOrdersSql} ORDER BY o.id FOR UPDATE OF o`,
-        [event.id, event.org_id, challenge.buyer_email, localTestPayment(req)]);
+        [event.id, event.org_id, challenge.buyer_email, allowTestTickets(req)]);
       for (const order of orders) if (await sendNewBookingAccess(client, order, event)) queued++;
     }
     await client.query("UPDATE ticket_recovery SET consumed_at=now() WHERE id=$1", [challengeId]);
@@ -1018,7 +1026,7 @@ app.post(
 );
 
 app.post("/api/payments/simulate-success", strictLimiter, (req, res, next) => {
-  if (!localTestPayment(req)) return res.status(403).json({ error: "Test payments are disabled." });
+  if (!allowTestTickets(req)) return res.status(403).json({ error: "Demo checkout is disabled." });
   next();
 }, requireTurnstile, wrap(async (req, res) => {
   res.json(await performCheckout({ ...req.body, channel: "online" }, { isTest: true }));
@@ -1207,7 +1215,7 @@ app.post(
           if (lookup.referenceOnly) reason = "Ticket found. Scan its QR code or enter its unique admission token to check in.";
           else if (ticket.event_status !== "published") reason = "This event is not accepting admissions.";
           else if (ticket.order_status !== "paid") reason = `This booking is ${ticket.order_status}.`;
-          else if (ticket.is_test && !localTestPayment(req)) reason = "This test ticket is available for local test check-in only.";
+          else if (ticket.is_test && !allowTestTickets(req)) reason = "This test ticket is available for test check-in only.";
         }
         const updated = used || reason ? ticket : (await client.query(
           "UPDATE tickets SET status='used', used_at=now(), used_door=$1, used_by_name=$2 WHERE id=$3 RETURNING *",
@@ -1316,7 +1324,7 @@ app.get("/api/internal/email-outbox", wrap(async (req, res) => {
 app.get("/api/config", (req, res) =>
   res.json({
     stripeEnabled: stripeEnabled(),
-    testPaymentEnabled: localTestPayment(req),
+    testPaymentEnabled: allowTestTickets(req),
     turnstileSiteKey: process.env.TURNSTILE_SITE_KEY || "",
     demoSignInEnabled,
     supportEmail: supportRecipient,

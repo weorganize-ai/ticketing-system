@@ -230,6 +230,7 @@
 .booking-payment-note { display: flex; align-items: center; gap: 7px; justify-content: center; font-size: 0.77rem; color: var(--mute); margin: 0; text-align: center; }
 .booking-payment-note .experience-icon { width: 16px; height: 16px; color: #326755; }
 .booking-test-payment { display: grid; gap: 9px; padding-top: 14px; border-top: 1px dashed #ccd9cc; }
+.booking-or { margin: 0; text-align: center; font-size: 0.82rem; letter-spacing: 0.04em; text-transform: uppercase; color: #789079; }
 .booking-test-payment .btn { background: #eef4e9; color: #215346; border-color: #b8cfb7; }
 .booking-test-payment .btn:hover:not(:disabled) { background: #dcebd9; color: #163d31; }
 .booking-mobile-cta { display: none; }
