@@ -640,3 +640,17 @@
   .admin-data-table .table td:last-child { border-bottom: 0; }
 }
 @media (prefers-reduced-motion: reduce) { .admin-sidebar, .admin-chart-bar { transition: none; } .admin-dialog[open] { animation: none; } }
+
+/* Payouts */
+.admin-row-actions { display: flex; flex-wrap: wrap; gap: 6px; justify-content: flex-end; }
+.payout-fee-edit { display: flex; gap: 6px; align-items: center; }
+.payout-fee-edit input { width: 92px; }
+.payout-dest { display: flex; align-items: center; gap: 7px; margin: 0 0 4px; font-size: 0.85rem; }
+.payout-dest .admin-icon { width: 16px; height: 16px; }
+.payout-details { display: grid; gap: 10px; margin: 0; }
+.payout-details > div { display: flex; justify-content: space-between; gap: 16px; padding-bottom: 8px; border-bottom: 1px solid var(--admin-border, #e6e8ec); }
+.payout-details > div:last-child { border-bottom: 0; padding-bottom: 0; }
+.payout-details dt { margin: 0; color: var(--mute, #6b7280); font-size: 0.82rem; }
+.payout-details dd { margin: 0; font-weight: 600; text-align: right; word-break: break-word; }
+.payout-details code { font-size: 0.95rem; letter-spacing: 0.04em; }
+.payout-history-heading { margin: 18px 0 10px; font-size: 0.95rem; font-weight: 700; }

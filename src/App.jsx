@@ -28,6 +28,8 @@ import OrganizerGuests from "./pages/organizer/OrganizerGuests.jsx";
 import OrganizerPromos from "./pages/organizer/OrganizerPromos.jsx";
 import OrganizerDoors from "./pages/organizer/OrganizerDoors.jsx";
 import OrganizerTeam from "./pages/organizer/OrganizerTeam.jsx";
+import PayoutBankPage from "./pages/organizer/PayoutBankPage.jsx";
+import PayoutRequestsPage from "./pages/organizer/PayoutRequestsPage.jsx";
 
 import PlatformLayout from "./pages/platform/PlatformLayout.jsx";
 import PlatformHome from "./pages/platform/PlatformHome.jsx";
@@ -35,6 +37,7 @@ import PlatformOrganizations from "./pages/platform/PlatformOrganizations.jsx";
 import PlatformOrgDetail from "./pages/platform/PlatformOrgDetail.jsx";
 import PlatformUsers from "./pages/platform/PlatformUsers.jsx";
 import PlatformEvents from "./pages/platform/PlatformEvents.jsx";
+import PlatformPayouts from "./pages/platform/PlatformPayouts.jsx";
 import AdminOrders from "./components/admin/AdminOrders.jsx";
 import AdminReports from "./components/admin/AdminReports.jsx";
 
@@ -130,6 +133,8 @@ export default function App() {
           <Route path="team" element={<OrganizerTeam />} />
           <Route path="orders" element={<AdminOrders />} />
           <Route path="reports" element={<AdminReports />} />
+          <Route path="payouts" element={<PayoutRequestsPage />} />
+          <Route path="payouts/bank" element={<PayoutBankPage />} />
         </Route>
 
         {/* Platform admin panel */}
@@ -146,6 +151,7 @@ export default function App() {
           <Route path="organizations/:id" element={<PlatformOrgDetail />} />
           <Route path="users" element={<PlatformUsers />} />
           <Route path="events" element={<PlatformEvents />} />
+          <Route path="payouts" element={<PlatformPayouts />} />
           <Route path="orders" element={<AdminOrders />} />
           <Route path="reports" element={<AdminReports />} />
         </Route>

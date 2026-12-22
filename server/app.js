@@ -23,6 +23,10 @@ import { newPasswordProblem } from "../src/lib/password.js";
 import { validContactPhone } from "../src/lib/contactPhone.js";
 import { MAX_DESCRIPTION_LENGTH, MAX_NAME_LENGTH, validEventDate, validInteger, validPromoCode, validSlug, validText, validWebsite } from "../src/lib/formValidation.js";
 import { stripe, stripeEnabled } from "./security/stripe.js";
+import {
+  encryptionReady, encryptSecret, decryptSecret, maskAccount, DEFAULT_FEE_PERCENT,
+  validFeePercent, resolveFeePercent, buildBalance, validateBankDetails,
+} from "./security/payouts.js";
 import { newBookingAccess, newTicketAccess, bookingDigest, verifyBookingPin, bookingAccessStatus } from "./security/booking-access.js";
 import { mailEnabled, publicLink, supportRecipient, validEmail } from "./mail/delivery.js";
 import { drainEmailOutbox, initOutbox, queueEmail } from "./mail/outbox.js";
@@ -183,6 +187,44 @@ const mapPromo = (r) => ({
   uses: r.uses, maxUses: r.max_uses, active: r.active,
 });
 const mapPin = (r) => ({ id: r.id, orgId: r.org_id, label: r.label, active: r.active });
+const mapPayoutAccount = (r) => (r ? {
+  orgId: r.org_id, region: r.region, accountHolder: r.account_holder, bankName: r.bank_name,
+  accountMasked: maskAccount(r.account_last4), accountLast4: r.account_last4,
+  accountType: r.account_type, ifsc: r.ifsc, upiId: r.upi_id, swift: r.swift,
+  routingNumber: r.routing_number, country: r.country, currency: r.currency, updatedAt: r.updated_at,
+} : null);
+const mapPayoutRequest = (r) => ({
+  id: r.id, orgId: r.org_id, amountCents: r.amount_cents, currency: r.currency, status: r.status,
+  note: r.note, adminNote: r.admin_note, accountHolder: r.account_holder, accountLast4: r.account_last4,
+  requestedAt: r.requested_at, decidedAt: r.decided_at, paidReference: r.paid_reference, paidAt: r.paid_at,
+});
+
+// The platform-wide default fee (admins can change it); falls back to the env default.
+async function platformFeePercent(client = { query }) {
+  const { rows: [row] } = await client.query("SELECT payout_fee_percent FROM platform_settings WHERE id=1");
+  return row ? Number(row.payout_fee_percent) : DEFAULT_FEE_PERCENT;
+}
+
+// Earnings basis: online, paid, non-test orders, minus the effective platform fee,
+// minus amounts already committed to pending/approved/paid requests.
+async function orgBalances(scopeAll, orgId, feeGlobal, client = { query }) {
+  const scope = [Boolean(scopeAll), orgId || null];
+  const [gross, committed, orgs] = await Promise.all([
+    client.query(`SELECT org_id, COALESCE(SUM(total_cents),0)::bigint AS gross FROM orders
+      WHERE status='paid' AND NOT is_test AND channel='online' AND ($1 OR org_id=$2) GROUP BY org_id`, scope),
+    client.query(`SELECT org_id, COALESCE(SUM(amount_cents),0)::bigint AS committed FROM payout_requests
+      WHERE status IN ('pending','approved','processing','paid') AND ($1 OR org_id=$2) GROUP BY org_id`, scope),
+    client.query("SELECT id, payout_fee_override FROM organizations WHERE $1 OR id=$2", scope),
+  ]);
+  const grossBy = Object.fromEntries(gross.rows.map((r) => [r.org_id, Number(r.gross)]));
+  const commitBy = Object.fromEntries(committed.rows.map((r) => [r.org_id, Number(r.committed)]));
+  const balances = {};
+  for (const o of orgs.rows) {
+    const fee = resolveFeePercent(o.payout_fee_override, feeGlobal);
+    balances[o.id] = { ...buildBalance(grossBy[o.id] || 0, commitBy[o.id] || 0, fee), feeOverride: o.payout_fee_override === null ? null : Number(o.payout_fee_override) };
+  }
+  return balances;
+}
 
 const wrap = (fn) => (req, res) =>
   Promise.resolve(fn(req, res)).catch((err) => {
@@ -238,7 +280,7 @@ app.get(
     const actor = await currentUser(req);
     const scope = [actor?.role === "platform", actor?.org_id || null];
     const management = [scope[0], actor?.role === "organizer" ? actor.org_id : null];
-    const [orgs, users, events, tiers, orders, items, tickets, promos, pins] =
+    const [orgs, users, events, tiers, orders, items, tickets, promos, pins, payoutAccounts, payoutRequests, feeGlobal] =
       await Promise.all([
         query("SELECT * FROM organizations WHERE status='active' OR $1 OR id=$2 ORDER BY created_at DESC", scope),
         query("SELECT id,email,name,role,org_id FROM app_users WHERE $1 OR org_id=$2 ORDER BY name", management),
@@ -253,7 +295,12 @@ app.get(
           FROM tickets t JOIN events e ON e.id=t.event_id WHERE $1 OR e.org_id=$2 ORDER BY t.event_id,t.seat_number,t.id`, scope),
         query("SELECT * FROM promos WHERE $1 OR org_id=$2 ORDER BY code", management),
         query("SELECT id, org_id, label, active FROM door_pins WHERE $1 OR org_id=$2 ORDER BY label", management),
+        query("SELECT * FROM payout_accounts WHERE $1 OR org_id=$2", management),
+        query("SELECT * FROM payout_requests WHERE $1 OR org_id=$2 ORDER BY requested_at DESC", management),
+        platformFeePercent(),
       ]);
+
+    const balances = await orgBalances(management[0], management[1], feeGlobal);
 
     const itemsByOrder = {};
     items.rows.forEach((i) => {
@@ -274,6 +321,10 @@ app.get(
       tickets: tickets.rows.map(mapAdmission),
       promos: promos.rows.map(mapPromo),
       doorPins: pins.rows.map(mapPin),
+      payoutAccounts: payoutAccounts.rows.map(mapPayoutAccount),
+      payoutRequests: payoutRequests.rows.map(mapPayoutRequest),
+      payoutBalances: balances,
+      payoutSettings: { feePercent: Number(feeGlobal), encryptionReady: encryptionReady() },
     });
   })
 );
@@ -1307,6 +1358,125 @@ app.patch(
   })
 );
 
+// ---------- payouts ----------
+const payoutRequestOwner = ownerBy("SELECT org_id FROM payout_requests WHERE id=$1");
+
+// Organizer saves their org's bank details (platform may save for any org via body.orgId).
+app.put("/api/payouts/account", strictLimiter, manage(bodyOwner), wrap(async (req, res) => {
+  if (!encryptionReady()) return res.status(503).json({ error: "Secure storage for bank details is not configured on the server." });
+  const orgId = req.body.orgId;
+  if (!validText(orgId, 128, true)) throw new Error("A valid organization is required.");
+  const { error, value: v } = validateBankDetails(req.body);
+  if (error) throw new Error(error);
+  await query(
+    `INSERT INTO payout_accounts
+       (org_id, region, account_holder, bank_name, account_number_enc, account_last4,
+        account_type, ifsc, upi_id, swift, routing_number, country, currency, updated_by, updated_at)
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14, now())
+     ON CONFLICT (org_id) DO UPDATE SET
+       region=EXCLUDED.region, account_holder=EXCLUDED.account_holder, bank_name=EXCLUDED.bank_name,
+       account_number_enc=EXCLUDED.account_number_enc, account_last4=EXCLUDED.account_last4,
+       account_type=EXCLUDED.account_type, ifsc=EXCLUDED.ifsc, upi_id=EXCLUDED.upi_id,
+       swift=EXCLUDED.swift, routing_number=EXCLUDED.routing_number, country=EXCLUDED.country,
+       currency=EXCLUDED.currency, updated_by=EXCLUDED.updated_by, updated_at=now()`,
+    [orgId, v.region, v.accountHolder, v.bankName, encryptSecret(v.accountNumber), v.accountLast4,
+     v.accountType, v.ifsc, v.upiId, v.swift, v.routingNumber, v.country, v.currency, req.actor.id]
+  );
+  res.json({ ok: true });
+}));
+
+// Platform-only: reveal the full (decrypted) account number for processing a payout.
+app.get("/api/payouts/account/:orgId/reveal", strictLimiter, manage(), wrap(async (req, res) => {
+  res.set("Cache-Control", "no-store");
+  const { rows: [row] } = await query("SELECT * FROM payout_accounts WHERE org_id=$1", [req.params.orgId]);
+  if (!row) return res.status(404).json({ error: "No bank details on file for this organization." });
+  let accountNumber;
+  try { accountNumber = decryptSecret(row.account_number_enc); }
+  catch { return res.status(422).json({ error: "Stored bank details could not be decrypted (encryption key changed?)." }); }
+  console.warn(`payout account revealed org=${req.params.orgId} by=${req.actor.id}`);
+  res.json({ ...mapPayoutAccount(row), accountNumber });
+}));
+
+// Organizer requests a payout of available earnings.
+app.post("/api/payouts/requests", strictLimiter, manage(bodyOwner), wrap(async (req, res) => {
+  const orgId = req.body.orgId;
+  if (!validText(orgId, 128, true)) throw new Error("A valid organization is required.");
+  const amountCents = Math.trunc(Number(req.body.amountCents));
+  if (!validInteger(amountCents, 1)) throw new Error("Enter a payout amount greater than zero.");
+  const note = typeof req.body.note === "string" ? req.body.note.trim().slice(0, 500) : "";
+  const result = await transact(async (client) => {
+    const { rows: [account] } = await client.query("SELECT * FROM payout_accounts WHERE org_id=$1 FOR UPDATE", [orgId]);
+    if (!account) return { error: "Add your bank details before requesting a payout." };
+    const fee = await platformFeePercent(client);
+    const balance = (await orgBalances(false, orgId, fee, client))[orgId];
+    if (!balance || amountCents > balance.availableCents) {
+      return { error: `The amount exceeds your available balance (${(balance?.availableCents || 0) / 100}).` };
+    }
+    const id = `po_${crypto.randomUUID()}`;
+    await client.query(
+      `INSERT INTO payout_requests (id, org_id, amount_cents, currency, note, account_holder, account_last4, requested_by)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8)`,
+      [id, orgId, amountCents, "USD", note, account.account_holder, account.account_last4, req.actor.id]
+    );
+    return { id };
+  });
+  if (result.error) throw new Error(result.error);
+  res.json({ ok: true, id: result.id });
+}));
+
+// Organizer or platform cancels a still-pending request.
+app.post("/api/payouts/requests/:id/cancel", strictLimiter, manage(payoutRequestOwner), wrap(async (req, res) => {
+  const { rowCount } = await query("UPDATE payout_requests SET status='cancelled', decided_by=$2, decided_at=now() WHERE id=$1 AND status='pending'", [req.params.id, req.actor.id]);
+  if (!rowCount) throw new Error("Only a pending request can be cancelled.");
+  res.json({ ok: true });
+}));
+
+// Platform-only decisions.
+app.post("/api/payouts/requests/:id/approve", strictLimiter, manage(), wrap(async (req, res) => {
+  const { rowCount } = await query("UPDATE payout_requests SET status='approved', decided_by=$2, decided_at=now() WHERE id=$1 AND status='pending'", [req.params.id, req.actor.id]);
+  if (!rowCount) throw new Error("Only a pending request can be approved.");
+  res.json({ ok: true });
+}));
+
+// Approved -> processing: the bank transfer has been initiated.
+app.post("/api/payouts/requests/:id/process", strictLimiter, manage(), wrap(async (req, res) => {
+  const { rowCount } = await query("UPDATE payout_requests SET status='processing', decided_by=$2, decided_at=now() WHERE id=$1 AND status='approved'", [req.params.id, req.actor.id]);
+  if (!rowCount) throw new Error("Only an approved request can be moved to processing.");
+  res.json({ ok: true });
+}));
+
+app.post("/api/payouts/requests/:id/reject", strictLimiter, manage(), wrap(async (req, res) => {
+  const adminNote = typeof req.body.adminNote === "string" ? req.body.adminNote.trim().slice(0, 500) : "";
+  const { rowCount } = await query("UPDATE payout_requests SET status='rejected', admin_note=$2, decided_by=$3, decided_at=now() WHERE id=$1 AND status IN ('pending','approved','processing')", [req.params.id, adminNote, req.actor.id]);
+  if (!rowCount) throw new Error("Only a pending, approved or processing request can be rejected.");
+  res.json({ ok: true });
+}));
+
+// Processing -> paid: the payment has completed.
+app.post("/api/payouts/requests/:id/paid", strictLimiter, manage(), wrap(async (req, res) => {
+  const reference = typeof req.body.reference === "string" ? req.body.reference.trim().slice(0, 140) : "";
+  if (!reference) throw new Error("Enter the bank transaction reference.");
+  const { rowCount } = await query("UPDATE payout_requests SET status='paid', paid_reference=$2, paid_at=now(), decided_by=$3, decided_at=now() WHERE id=$1 AND status='processing'", [req.params.id, reference, req.actor.id]);
+  if (!rowCount) throw new Error("Only a request that is processing can be completed.");
+  res.json({ ok: true });
+}));
+
+// Platform-only: customize the fee (global default) or a per-organization override.
+app.put("/api/payouts/settings", strictLimiter, manage(), wrap(async (req, res) => {
+  if (!validFeePercent(req.body.feePercent)) throw new Error("Enter a fee percentage between 0 and 100.");
+  await query("INSERT INTO platform_settings (id, payout_fee_percent, updated_at) VALUES (1,$1,now()) ON CONFLICT (id) DO UPDATE SET payout_fee_percent=EXCLUDED.payout_fee_percent, updated_at=now()", [Number(req.body.feePercent)]);
+  res.json({ ok: true });
+}));
+
+app.post("/api/payouts/org/:orgId/fee", strictLimiter, manage(), wrap(async (req, res) => {
+  const raw = req.body.feePercent;
+  const override = raw === null || raw === undefined || raw === "" ? null : Number(raw);
+  if (override !== null && !validFeePercent(override)) throw new Error("Enter a fee percentage between 0 and 100, or clear it to use the default.");
+  const { rowCount } = await query("UPDATE organizations SET payout_fee_override=$2 WHERE id=$1", [req.params.orgId, override]);
+  if (!rowCount) throw new Error("Organization not found.");
+  res.json({ ok: true });
+}));
+
 app.get("/api/health", (_req, res) => res.json({ ok: true }));
 
 app.get("/api/internal/email-outbox", wrap(async (req, res) => {
@@ -1351,6 +1521,58 @@ export function initializeDatabase() {
     if (!(await client.query("SELECT version FROM ticketing_migrations WHERE version=$1", [contactVersion])).rowCount) {
       await client.query("ALTER TABLE organizations ADD COLUMN IF NOT EXISTS contact_phone TEXT NOT NULL DEFAULT ''");
       await client.query("INSERT INTO ticketing_migrations(version) VALUES ($1)", [contactVersion]);
+    }
+    const payoutsVersion = "2026-12-payouts-1";
+    if (!(await client.query("SELECT version FROM ticketing_migrations WHERE version=$1", [payoutsVersion])).rowCount) {
+      await client.query(`
+  CREATE TABLE IF NOT EXISTS platform_settings (
+    id INTEGER PRIMARY KEY DEFAULT 1 CHECK (id = 1),
+    payout_fee_percent NUMERIC(5,2) NOT NULL DEFAULT 5 CHECK (payout_fee_percent BETWEEN 0 AND 100),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+  );
+  CREATE TABLE IF NOT EXISTS payout_accounts (
+    org_id TEXT PRIMARY KEY REFERENCES organizations(id) ON DELETE CASCADE,
+    region TEXT NOT NULL CHECK (region IN ('IN','INTL')),
+    account_holder TEXT NOT NULL,
+    bank_name TEXT NOT NULL,
+    account_number_enc TEXT NOT NULL,
+    account_last4 TEXT NOT NULL,
+    account_type TEXT, ifsc TEXT, upi_id TEXT, swift TEXT, routing_number TEXT, country TEXT,
+    currency TEXT NOT NULL DEFAULT 'INR',
+    updated_by TEXT REFERENCES app_users(id) ON DELETE SET NULL,
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+  );
+  CREATE TABLE IF NOT EXISTS payout_requests (
+    id TEXT PRIMARY KEY,
+    org_id TEXT NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+    amount_cents INTEGER NOT NULL CHECK (amount_cents > 0),
+    currency TEXT NOT NULL DEFAULT 'USD',
+    status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending','approved','rejected','paid','cancelled')),
+    note TEXT NOT NULL DEFAULT '', admin_note TEXT NOT NULL DEFAULT '',
+    account_holder TEXT NOT NULL DEFAULT '', account_last4 TEXT NOT NULL DEFAULT '',
+    requested_by TEXT REFERENCES app_users(id) ON DELETE SET NULL,
+    requested_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    decided_by TEXT REFERENCES app_users(id) ON DELETE SET NULL,
+    decided_at TIMESTAMPTZ, paid_reference TEXT, paid_at TIMESTAMPTZ
+  );
+  CREATE INDEX IF NOT EXISTS idx_payout_requests_org ON payout_requests(org_id, requested_at DESC);
+  CREATE INDEX IF NOT EXISTS idx_payout_requests_status ON payout_requests(status);
+  ALTER TABLE organizations ADD COLUMN IF NOT EXISTS payout_fee_override NUMERIC(5,2) CHECK (payout_fee_override BETWEEN 0 AND 100);
+`);
+      await client.query(
+        "INSERT INTO platform_settings (id, payout_fee_percent) VALUES (1, $1) ON CONFLICT (id) DO NOTHING",
+        [DEFAULT_FEE_PERCENT]
+      );
+      await client.query("INSERT INTO ticketing_migrations(version) VALUES ($1)", [payoutsVersion]);
+    }
+    const payoutsProcessingVersion = "2026-12-payouts-processing-1";
+    if (!(await client.query("SELECT version FROM ticketing_migrations WHERE version=$1", [payoutsProcessingVersion])).rowCount) {
+      await client.query(`
+  ALTER TABLE payout_requests DROP CONSTRAINT IF EXISTS payout_requests_status_check;
+  ALTER TABLE payout_requests ADD CONSTRAINT payout_requests_status_check
+    CHECK (status IN ('pending','approved','processing','rejected','paid','cancelled'));
+`);
+      await client.query("INSERT INTO ticketing_migrations(version) VALUES ($1)", [payoutsProcessingVersion]);
     }
     const version = "2026-12-order-references-1";
     if ((await client.query("SELECT version FROM ticketing_migrations WHERE version=$1", [version])).rowCount) return;

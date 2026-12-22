@@ -13,6 +13,10 @@ const EMPTY = {
   tickets: [],
   promos: [],
   doorPins: [],
+  payoutAccounts: [],
+  payoutRequests: [],
+  payoutBalances: {},
+  payoutSettings: { feePercent: 0, encryptionReady: false },
 };
 
 export function DataProvider({ children }) {
@@ -72,6 +76,9 @@ export function DataProvider({ children }) {
       usersFor: (orgId) => db.users.filter((u) => u.orgId === orgId),
       promosFor: (orgId) => db.promos.filter((p) => p.orgId === orgId),
       doorPinsFor: (orgId) => db.doorPins.filter((p) => p.orgId === orgId),
+      payoutAccountFor: (orgId) => db.payoutAccounts.find((a) => a.orgId === orgId) || null,
+      payoutRequestsFor: (orgId) => db.payoutRequests.filter((r) => r.orgId === orgId),
+      payoutBalanceFor: (orgId) => db.payoutBalances[orgId] || null,
     }),
     [db]
   );
@@ -119,6 +126,16 @@ export function DataProvider({ children }) {
       togglePromo: (id) => after(api.togglePromo(id)),
       createDoorPin: (d) => after(api.createDoorPin(d)),
       toggleDoorPin: (id) => after(api.toggleDoorPin(id)),
+      savePayoutAccount: (d) => after(api.savePayoutAccount(d)),
+      revealPayoutAccount: (orgId) => api.revealPayoutAccount(orgId),
+      requestPayout: (d) => after(api.requestPayout(d)),
+      cancelPayout: (id) => after(api.cancelPayout(id)),
+      approvePayout: (id) => after(api.approvePayout(id)),
+      processPayout: (id) => after(api.processPayout(id)),
+      rejectPayout: (id, note) => after(api.rejectPayout(id, note)),
+      markPayoutPaid: (id, reference) => after(api.markPayoutPaid(id, reference)),
+      setPayoutFee: (feePercent) => after(api.setPayoutFee(feePercent)),
+      setOrgPayoutFee: (orgId, feePercent) => after(api.setOrgPayoutFee(orgId, feePercent)),
     };
   }, [refresh]);
 

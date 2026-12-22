@@ -140,6 +140,17 @@ export const api = {
   createDoorPin: (data) => req("/api/door-pins", { method: "POST", body: data }),
   revealDoorPin: (id) => req(`/api/door-pins/${encodeURIComponent(id)}/reveal`),
   toggleDoorPin: (id) => req(`/api/door-pins/${id}/toggle`, { method: "PATCH" }),
+
+  savePayoutAccount: (data) => req("/api/payouts/account", { method: "PUT", body: data }),
+  revealPayoutAccount: (orgId) => req(`/api/payouts/account/${encodeURIComponent(orgId)}/reveal`),
+  requestPayout: (data) => req("/api/payouts/requests", { method: "POST", body: data }),
+  cancelPayout: (id) => req(`/api/payouts/requests/${encodeURIComponent(id)}/cancel`, { method: "POST" }),
+  approvePayout: (id) => req(`/api/payouts/requests/${encodeURIComponent(id)}/approve`, { method: "POST" }),
+  processPayout: (id) => req(`/api/payouts/requests/${encodeURIComponent(id)}/process`, { method: "POST" }),
+  rejectPayout: (id, adminNote) => req(`/api/payouts/requests/${encodeURIComponent(id)}/reject`, { method: "POST", body: { adminNote } }),
+  markPayoutPaid: (id, reference) => req(`/api/payouts/requests/${encodeURIComponent(id)}/paid`, { method: "POST", body: { reference } }),
+  setPayoutFee: (feePercent) => req("/api/payouts/settings", { method: "PUT", body: { feePercent } }),
+  setOrgPayoutFee: (orgId, feePercent) => req(`/api/payouts/org/${encodeURIComponent(orgId)}/fee`, { method: "POST", body: { feePercent } }),
 };
 
 export function slugify(text) {

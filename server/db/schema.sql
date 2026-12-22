@@ -198,3 +198,61 @@ CREATE TABLE door_pins (
   pin     TEXT NOT NULL,
   active  BOOLEAN NOT NULL DEFAULT TRUE
 );
+
+-- ---------------------------------------------------------------------------
+-- Platform settings (single row) — e.g. the default payout fee percentage.
+-- ---------------------------------------------------------------------------
+CREATE TABLE platform_settings (
+  id                  INTEGER PRIMARY KEY DEFAULT 1 CHECK (id = 1),
+  payout_fee_percent  NUMERIC(5,2) NOT NULL DEFAULT 5 CHECK (payout_fee_percent BETWEEN 0 AND 100),
+  updated_at          TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+-- ---------------------------------------------------------------------------
+-- Payout bank account per organization. The account number is encrypted at
+-- rest; only the last 4 digits are stored in clear for display.
+-- ---------------------------------------------------------------------------
+CREATE TABLE payout_accounts (
+  org_id            TEXT PRIMARY KEY REFERENCES organizations(id) ON DELETE CASCADE,
+  region            TEXT NOT NULL CHECK (region IN ('IN','INTL')),
+  account_holder    TEXT NOT NULL,
+  bank_name         TEXT NOT NULL,
+  account_number_enc TEXT NOT NULL,
+  account_last4     TEXT NOT NULL,
+  account_type      TEXT,
+  ifsc              TEXT,
+  upi_id            TEXT,
+  swift             TEXT,
+  routing_number    TEXT,
+  country           TEXT,
+  currency          TEXT NOT NULL DEFAULT 'INR',
+  updated_by        TEXT REFERENCES app_users(id) ON DELETE SET NULL,
+  updated_at        TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+-- ---------------------------------------------------------------------------
+-- Payout (redeem) requests. State: pending -> approved -> paid, or rejected.
+-- A snapshot of the destination account is kept so the record stays stable.
+-- ---------------------------------------------------------------------------
+CREATE TABLE payout_requests (
+  id              TEXT PRIMARY KEY,
+  org_id          TEXT NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+  amount_cents    INTEGER NOT NULL CHECK (amount_cents > 0),
+  currency        TEXT NOT NULL DEFAULT 'USD',
+  status          TEXT NOT NULL DEFAULT 'pending'
+                    CHECK (status IN ('pending','approved','processing','rejected','paid','cancelled')),
+  note            TEXT NOT NULL DEFAULT '',
+  admin_note      TEXT NOT NULL DEFAULT '',
+  account_holder  TEXT NOT NULL DEFAULT '',
+  account_last4   TEXT NOT NULL DEFAULT '',
+  requested_by    TEXT REFERENCES app_users(id) ON DELETE SET NULL,
+  requested_at    TIMESTAMPTZ NOT NULL DEFAULT now(),
+  decided_by      TEXT REFERENCES app_users(id) ON DELETE SET NULL,
+  decided_at      TIMESTAMPTZ,
+  paid_reference  TEXT,
+  paid_at         TIMESTAMPTZ
+);
+CREATE INDEX IF NOT EXISTS idx_payout_requests_org ON payout_requests(org_id, requested_at DESC);
+CREATE INDEX IF NOT EXISTS idx_payout_requests_status ON payout_requests(status);
+
+ALTER TABLE organizations ADD COLUMN IF NOT EXISTS payout_fee_override NUMERIC(5,2) CHECK (payout_fee_override BETWEEN 0 AND 100);
