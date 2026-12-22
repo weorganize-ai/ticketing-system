@@ -31,7 +31,7 @@ import { newBookingAccess, newTicketAccess, bookingDigest, verifyBookingPin, boo
 import { mailEnabled, publicLink, supportRecipient, validEmail } from "./mail/delivery.js";
 import { drainEmailOutbox, initOutbox, queueEmail } from "./mail/outbox.js";
 import { parseEventForm, prepareEventCover, saveEventCover } from "./event-covers.js";
-import { accountEmail, bookingEmail, contactEmail as contactMessage, eventEmail, organizationEmail, ticketRecoveryEmail } from "./mail/templates.js";
+import { accountEmail, bookingEmail, bookingRecoveryEmail, contactEmail as contactMessage, eventEmail, organizationEmail, payoutEmail, ticketRecoveryEmail } from "./mail/templates.js";
 
 const isProd = process.env.NODE_ENV === "production";
 const isVercel = process.env.VERCEL === "1";
@@ -159,7 +159,7 @@ const slugify = (t) =>
 const mapOrg = (r, includeContactPhone = false) => ({
   id: r.id, name: r.name, slug: r.slug, description: r.description,
   contactEmail: r.contact_email, website: r.website, status: r.status,
-  ...(includeContactPhone && { contactPhone: r.contact_phone || "" }),
+  ...(includeContactPhone && { contactPhone: r.contact_phone || "", reviewNote: r.review_note || "" }),
   createdAt: r.created_at,
 });
 const mapUser = (r) => ({ id: r.id, email: r.email, name: r.name, role: r.role, orgId: r.org_id });
@@ -248,6 +248,18 @@ function manage(owner) {
     if (!actor) return res.status(401).json({ error: "Sign in to continue." });
     if (actor.role !== "platform" && !(owner && actor.role === "organizer" && actor.org_id && await owner(req) === actor.org_id)) {
       return res.status(403).json({ error: "You don’t have access to manage this record." });
+    }
+    // Organizers may only make changes once their organization is approved
+    // (active). Platform admins are exempt. This is the single enforcement point
+    // for every organizer write (events, tiers, promos, doors, team, payouts).
+    if (actor.role === "organizer") {
+      const { rows: [o] } = await query("SELECT status FROM organizations WHERE id=$1", [actor.org_id]);
+      if (o?.status !== "active") {
+        return res.status(403).json({
+          error: "Your organization isn’t active yet. An administrator must approve it before you can make changes.",
+          code: "ORG_NOT_ACTIVE",
+        });
+      }
     }
     req.actor = actor;
     next();
@@ -425,6 +437,67 @@ app.post("/api/booking-access/:orgId/:token/unlock", strictLimiter, requireTurns
   res.json({ ok: true });
 }));
 
+// Consolidated recovery access: one grant (link + PIN) unlocks every paid
+// booking a buyer made with the same email for an event. Minted by the
+// ticket-recovery verify step after the OTP proves control of the inbox.
+const recoveryGrantQuery = "SELECT * FROM recovery_grants WHERE digest=$1 AND org_id=$2";
+
+function recoveryProblem(grant) {
+  if (!grant) return { status: 404, code: "ACCESS_NOT_FOUND", error: "This recovery link is invalid or has been replaced. Use Find my tickets to get a new one." };
+  if (grant.access_revoked_at) return { status: 410, code: "ACCESS_REVOKED", error: "This recovery link has been revoked. Use Find my tickets to get a new one." };
+  if (grant.access_locked_until && new Date(grant.access_locked_until).getTime() > Date.now()) {
+    return { status: 423, code: "ACCESS_LOCKED", error: "Three incorrect PIN attempts. Access is locked for 30 minutes.", lockedUntil: grant.access_locked_until, scope: "booking" };
+  }
+  return null;
+}
+
+app.get("/api/recovery-access/:orgId/:token", wrap(async (req, res) => {
+  res.set("Cache-Control", "no-store");
+  const digest = accessTokenDigest(req.params.token);
+  const result = await transact(async (client) => {
+    const { rows: [grant] } = await client.query(`${recoveryGrantQuery} FOR SHARE`, [digest, req.params.orgId]);
+    const problem = recoveryProblem(grant);
+    if (problem) return problem;
+    const expiresAt = req.session.bookingAccessGrants?.[digest] || 0;
+    if (expiresAt <= Date.now()) return { status: 401, code: "PIN_REQUIRED", error: "Enter the booking PIN from your recovery email.", scope: "booking" };
+    const { rows } = await client.query(
+      `${ticketDetailsQuery} WHERE o.event_id=$1 AND o.org_id=$2 AND lower(o.buyer_email)=$3 AND o.status='paid'
+         AND (NOT o.is_test OR $4) AND o.access_revoked_at IS NULL ORDER BY o.created_at, t.seat_number, t.id`,
+      [grant.event_id, grant.org_id, grant.buyer_email, allowTestTickets(req)]);
+    return { status: 200, tickets: rows.map((ticket) => publicTicket(ticket, req)) };
+  });
+  res.status(result.status).json(result);
+}));
+
+app.post("/api/recovery-access/:orgId/:token/unlock", strictLimiter, requireTurnstile, wrap(async (req, res) => {
+  res.set("Cache-Control", "no-store");
+  const digest = accessTokenDigest(req.params.token);
+  const pin = req.body.pin;
+  const result = await transact(async (client) => {
+    const { rows: [grant] } = await client.query(`${recoveryGrantQuery} FOR UPDATE`, [digest, req.params.orgId]);
+    const problem = recoveryProblem(grant);
+    if (problem) return problem;
+    const correct = typeof pin === "string" && /^\d{6}$/.test(pin) && await verifyBookingPin(grant.pin_hash, pin);
+    if (correct) {
+      await client.query("UPDATE recovery_grants SET access_failed_attempts=0, access_locked_until=NULL WHERE digest=$1", [grant.digest]);
+      return { status: 200 };
+    }
+    const attempts = (grant.access_locked_until ? 0 : grant.access_failed_attempts) + 1;
+    const { rows: [updated] } = await client.query(
+      `UPDATE recovery_grants SET access_failed_attempts=$2, access_locked_until=CASE WHEN $2>=3 THEN now()+interval '30 minutes' ELSE NULL END
+        WHERE digest=$1 RETURNING access_locked_until`, [grant.digest, attempts]
+    );
+    if (attempts >= 3) return recoveryProblem({ ...grant, access_locked_until: updated.access_locked_until });
+    return { status: 401, code: "PIN_INCORRECT", error: `Incorrect PIN. ${3 - attempts} attempt${attempts === 2 ? "" : "s"} remaining.`, scope: "booking" };
+  });
+  if (result.status !== 200) return res.status(result.status).json(result);
+  const now = Date.now();
+  const grants = Object.fromEntries(Object.entries(req.session.bookingAccessGrants || {}).filter(([, expiry]) => expiry > now));
+  req.session.bookingAccessGrants = { ...grants, [digest]: now + 30 * 60 * 1000 };
+  await new Promise((resolve, reject) => req.session.save((error) => error ? reject(error) : resolve()));
+  res.json({ ok: true });
+}));
+
 app.post("/api/orders/:id/booking-access/revoke", manage(orderOwner), wrap(async (req, res) => {
   const { rowCount } = await query("UPDATE orders SET access_revoked_at=COALESCE(access_revoked_at,now()) WHERE id=$1", [req.params.id]);
   if (!rowCount) return res.status(404).json({ error: "Booking not found." });
@@ -506,7 +579,7 @@ app.post("/api/events/:eventId/ticket-recovery/verify", strictLimiter, requireTu
   if (typeof challengeId !== "string" || !/^[0-9a-f-]{36}$/.test(challengeId) || typeof code !== "string" || !/^\d{6}$/.test(code)) {
     return res.status(400).json({ error: "Enter the six-digit verification code." });
   }
-  const count = await transact(async (client) => {
+  const result = await transact(async (client) => {
     const { rows: [challenge] } = await client.query(`SELECT buyer_email, code_hash FROM ticket_recovery
       WHERE id=$1 AND event_id=$2 AND session_digest=$3 AND consumed_at IS NULL AND attempts<5 AND expires_at>now()
       FOR UPDATE`, [challengeId, req.params.eventId, bookingDigest(req.sessionID)]);
@@ -516,17 +589,35 @@ app.post("/api/events/:eventId/ticket-recovery/verify", strictLimiter, requireTu
       return null;
     }
     const { rows: [event] } = await client.query(recoveryEventSql, [req.params.eventId]);
-    let queued = 0;
+    let bookings = 0;
     if (event) {
-      const { rows: orders } = await client.query(`${recoverableOrdersSql} ORDER BY o.id FOR UPDATE OF o`,
+      // Count every recoverable booking (and its tickets) for this email + event,
+      // then mint ONE consolidated grant (single link + PIN) that unlocks them all.
+      const { rows: [stats] } = await client.query(
+        `SELECT COUNT(DISTINCT o.id)::int AS bookings, COUNT(t.id)::int AS tickets
+           FROM orders o JOIN tickets t ON t.order_id=o.id
+          WHERE o.event_id=$1 AND o.org_id=$2 AND lower(o.buyer_email)=$3 AND o.status='paid'
+            AND (NOT o.is_test OR $4) AND o.access_revoked_at IS NULL`,
         [event.id, event.org_id, challenge.buyer_email, allowTestTickets(req)]);
-      for (const order of orders) if (await sendNewBookingAccess(client, order, event)) queued++;
+      bookings = stats.bookings;
+      if (bookings > 0) {
+        const access = await newBookingAccess();
+        await client.query(`INSERT INTO recovery_grants (event_id, buyer_email, org_id, digest, pin_hash)
+          VALUES ($1,$2,$3,$4,$5)
+          ON CONFLICT (event_id, buyer_email) DO UPDATE SET org_id=EXCLUDED.org_id, digest=EXCLUDED.digest,
+            pin_hash=EXCLUDED.pin_hash, access_failed_attempts=0, access_locked_until=NULL,
+            access_revoked_at=NULL, created_at=now()`,
+          [event.id, challenge.buyer_email, event.org_id, access.digest, access.pinHash]);
+        await queueEmail(client, bookingRecoveryEmail(challenge.buyer_email, event, {
+          orgId: event.org_id, token: access.token, pin: access.pin, bookingCount: bookings, ticketCount: stats.tickets,
+        }), `recovery-grant:${access.digest}`);
+      }
     }
     await client.query("UPDATE ticket_recovery SET consumed_at=now() WHERE id=$1", [challengeId]);
-    return queued;
+    return { sent: bookings > 0, count: bookings };
   });
-  if (count === null) return res.status(400).json({ error: "This code is incorrect or expired. Try again or request a new code." });
-  res.json({ sent: count > 0 });
+  if (result === null) return res.status(400).json({ error: "This code is incorrect or expired. Try again or request a new code." });
+  res.json(result);
 }));
 
 async function resolveContact({ eventId, event, organizer }) {
@@ -537,7 +628,7 @@ async function resolveContact({ eventId, event, organizer }) {
 
   if (eventId || (event && organizer)) {
     const { rows: [contact] } = await query(
-      `SELECT e.title, e.slug, e.venue, e.event_date, e.status, o.name,
+      `SELECT e.id, e.title, e.slug, e.venue, e.event_date, e.status, o.name,
               COALESCE(NULLIF(e.contact_email, ''), o.contact_email) AS contact_email,
               e.contact_phone
          FROM events e JOIN organizations o ON o.id = e.org_id
@@ -550,7 +641,7 @@ async function resolveContact({ eventId, event, organizer }) {
       name: contact.name,
       email: contact.contact_email,
       phone: contact.contact_phone,
-      event: { title: contact.title, slug: contact.slug, venue: contact.venue, date: contact.event_date, status: contact.status },
+      event: { id: contact.id, title: contact.title, slug: contact.slug, venue: contact.venue, date: contact.event_date, status: contact.status },
     };
   } else if (organizer && !event) {
     const { rows: [contact] } = await query(
@@ -638,12 +729,33 @@ app.patch(
   wrap(async (req, res) => {
     if (!["pending", "active", "inactive"].includes(req.body.status)) throw new Error("Choose a valid organization status.");
     await transact(async (client) => {
+      // Clear any rejection note when the org becomes active again.
       const { rows: [org] } = await client.query(
-        "UPDATE organizations SET status=$1 WHERE id=$2 AND status IS DISTINCT FROM $1 RETURNING *",
+        "UPDATE organizations SET status=$1, review_note = CASE WHEN $1='active' THEN '' ELSE review_note END WHERE id=$2 AND status IS DISTINCT FROM $1 RETURNING *",
         [req.body.status, req.params.id]
       );
       if (org && mailEnabled) await queueEmail(client, organizationEmail(org, org.status));
     });
+    res.json({ ok: true });
+  })
+);
+
+// Reject a pending organizer application with a note; the applicant is emailed.
+app.post(
+  "/api/organizations/:id/reject",
+  manage(),
+  wrap(async (req, res) => {
+    const note = typeof req.body.note === "string" ? req.body.note.trim().slice(0, 1000) : "";
+    const ok = await transact(async (client) => {
+      const { rows: [org] } = await client.query(
+        "UPDATE organizations SET status='rejected', review_note=$2 WHERE id=$1 AND status='pending' RETURNING *",
+        [req.params.id, note]
+      );
+      if (!org) return false;
+      if (mailEnabled) await queueEmail(client, organizationEmail(org, "rejected"));
+      return true;
+    });
+    if (!ok) throw new Error("Only a pending application can be rejected.");
     res.json({ ok: true });
   })
 );
@@ -1117,7 +1229,7 @@ app.post(
       customer_email: b.buyerEmail,
       line_items,
       success_url: `${origin}/payment/return?session_id={CHECKOUT_SESSION_ID}`,
-      cancel_url: `${origin}/events/${b.eventSlug || ""}`,
+      cancel_url: b.eventId ? `${origin}/events/${encodeURIComponent(b.eventSlug || "event")}/${encodeURIComponent(b.eventId)}?checkout=cancelled` : `${origin}/events`,
       metadata: { checkout_cart_id: cartId },
     });
 
@@ -1438,10 +1550,23 @@ app.post("/api/payouts/requests/:id/approve", strictLimiter, manage(), wrap(asyn
   res.json({ ok: true });
 }));
 
+// Email the organizer when a payout changes stage (best-effort, deduped per stage).
+async function queuePayoutNotice(client, request, transition) {
+  if (!mailEnabled) return;
+  const { rows: [org] } = await client.query("SELECT name, contact_email FROM organizations WHERE id=$1", [request.org_id]);
+  const to = org?.contact_email;
+  if (to && validEmail(to)) await queueEmail(client, payoutEmail(to, request, org, transition), `payout-${transition}:${request.id}`);
+}
+
 // Approved -> processing: the bank transfer has been initiated.
 app.post("/api/payouts/requests/:id/process", strictLimiter, manage(), wrap(async (req, res) => {
-  const { rowCount } = await query("UPDATE payout_requests SET status='processing', decided_by=$2, decided_at=now() WHERE id=$1 AND status='approved'", [req.params.id, req.actor.id]);
-  if (!rowCount) throw new Error("Only an approved request can be moved to processing.");
+  const ok = await transact(async (client) => {
+    const { rows: [request] } = await client.query("UPDATE payout_requests SET status='processing', decided_by=$2, decided_at=now() WHERE id=$1 AND status='approved' RETURNING *", [req.params.id, req.actor.id]);
+    if (!request) return false;
+    await queuePayoutNotice(client, request, "processing");
+    return true;
+  });
+  if (!ok) throw new Error("Only an approved request can be moved to processing.");
   res.json({ ok: true });
 }));
 
@@ -1456,8 +1581,13 @@ app.post("/api/payouts/requests/:id/reject", strictLimiter, manage(), wrap(async
 app.post("/api/payouts/requests/:id/paid", strictLimiter, manage(), wrap(async (req, res) => {
   const reference = typeof req.body.reference === "string" ? req.body.reference.trim().slice(0, 140) : "";
   if (!reference) throw new Error("Enter the bank transaction reference.");
-  const { rowCount } = await query("UPDATE payout_requests SET status='paid', paid_reference=$2, paid_at=now(), decided_by=$3, decided_at=now() WHERE id=$1 AND status='processing'", [req.params.id, reference, req.actor.id]);
-  if (!rowCount) throw new Error("Only a request that is processing can be completed.");
+  const ok = await transact(async (client) => {
+    const { rows: [request] } = await client.query("UPDATE payout_requests SET status='paid', paid_reference=$2, paid_at=now(), decided_by=$3, decided_at=now() WHERE id=$1 AND status='processing' RETURNING *", [req.params.id, reference, req.actor.id]);
+    if (!request) return false;
+    await queuePayoutNotice(client, request, "paid");
+    return true;
+  });
+  if (!ok) throw new Error("Only a request that is processing can be completed.");
   res.json({ ok: true });
 }));
 
@@ -1565,6 +1695,16 @@ export function initializeDatabase() {
       );
       await client.query("INSERT INTO ticketing_migrations(version) VALUES ($1)", [payoutsVersion]);
     }
+    const orgRejectVersion = "2026-12-org-rejected-1";
+    if (!(await client.query("SELECT version FROM ticketing_migrations WHERE version=$1", [orgRejectVersion])).rowCount) {
+      await client.query(`
+  ALTER TABLE organizations ADD COLUMN IF NOT EXISTS review_note TEXT NOT NULL DEFAULT '';
+  ALTER TABLE organizations DROP CONSTRAINT IF EXISTS organizations_status_check;
+  ALTER TABLE organizations ADD CONSTRAINT organizations_status_check
+    CHECK (status IN ('pending','active','inactive','rejected'));
+`);
+      await client.query("INSERT INTO ticketing_migrations(version) VALUES ($1)", [orgRejectVersion]);
+    }
     const payoutsProcessingVersion = "2026-12-payouts-processing-1";
     if (!(await client.query("SELECT version FROM ticketing_migrations WHERE version=$1", [payoutsProcessingVersion])).rowCount) {
       await client.query(`
@@ -1573,6 +1713,24 @@ export function initializeDatabase() {
     CHECK (status IN ('pending','approved','processing','rejected','paid','cancelled'));
 `);
       await client.query("INSERT INTO ticketing_migrations(version) VALUES ($1)", [payoutsProcessingVersion]);
+    }
+    const recoveryGrantsVersion = "2026-12-recovery-grants-1";
+    if (!(await client.query("SELECT version FROM ticketing_migrations WHERE version=$1", [recoveryGrantsVersion])).rowCount) {
+      await client.query(`
+  CREATE TABLE IF NOT EXISTS recovery_grants (
+    event_id TEXT NOT NULL REFERENCES events(id) ON DELETE CASCADE,
+    buyer_email TEXT NOT NULL,
+    org_id TEXT NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+    digest TEXT NOT NULL UNIQUE,
+    pin_hash TEXT NOT NULL,
+    access_failed_attempts INTEGER NOT NULL DEFAULT 0,
+    access_locked_until TIMESTAMPTZ,
+    access_revoked_at TIMESTAMPTZ,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    PRIMARY KEY (event_id, buyer_email)
+  );
+`);
+      await client.query("INSERT INTO ticketing_migrations(version) VALUES ($1)", [recoveryGrantsVersion]);
     }
     const version = "2026-12-order-references-1";
     if ((await client.query("SELECT version FROM ticketing_migrations WHERE version=$1", [version])).rowCount) return;

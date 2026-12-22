@@ -39,9 +39,13 @@ export function AuthProvider({ children }) {
   }
 
   const org = user?.orgId ? db.organizations.find((o) => o.id === user.orgId) : null;
+  // Whether the signed-in user may perform write actions. Organizers can only
+  // act once their organization is approved (active); platform and door are
+  // governed elsewhere. Mirrors the server's manage() enforcement.
+  const canManage = user?.role === "organizer" ? org?.status === "active" : true;
 
   return (
-    <AuthContext.Provider value={{ user, org, loading, authError, signIn, signOut }}>
+    <AuthContext.Provider value={{ user, org, canManage, loading, authError, signIn, signOut }}>
       {children}
     </AuthContext.Provider>
   );

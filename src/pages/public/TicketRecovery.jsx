@@ -29,6 +29,7 @@ function RecoveryDialog({ event, contactHref, onClose }) {
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [sent, setSent] = useState(null);
+  const [count, setCount] = useState(0);
   const [cooldown, setCooldown] = useState(false);
   const codeInput = useRef(null);
   const formId = useId();
@@ -51,6 +52,7 @@ function RecoveryDialog({ event, contactHref, onClose }) {
       if (verify) {
         const result = await api.verifyTicketRecovery(event.id, { challengeId, code, turnstileToken });
         setSent(result.sent);
+        setCount(result.count || 0);
       } else {
         const result = await api.requestTicketRecovery(event.id, { email: email.trim(), turnstileToken });
         setChallengeId(result.challengeId);
@@ -73,7 +75,7 @@ function RecoveryDialog({ event, contactHref, onClose }) {
       </>}>
       {sent !== null ? (
         <Notice kind={sent ? "success" : "info"}>
-          {sent ? <><strong>Your ticket emails are on the way.</strong><p>Open the new links and use the booking PIN in each email to view your QR tickets. The previous emailed links have been replaced.</p></>
+          {sent ? <><strong>Your tickets are on the way.</strong><p>We've emailed one secure link to view {count === 1 ? "your booking" : `all ${count} of your bookings`} for this event. Open it and enter the booking PIN to see every ticket. This link replaces any previous recovery link.</p></>
             : <>There are no tickets available to resend. <Link to={contactHref}>Contact the organizer</Link> for help.</>}
         </Notice>
       ) : (

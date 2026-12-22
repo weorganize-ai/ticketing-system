@@ -3,6 +3,7 @@ import { Link, useSearchParams } from "react-router-dom";
 import { useAuth } from "../../context/AuthContext.jsx";
 import { useData } from "../../context/DataContext.jsx";
 import { fullDate, money } from "../../lib/format.js";
+import { eventPath } from "../../lib/eventUrl.js";
 import { downloadCsv, eventMetrics, matchesSearch } from "../../lib/adminData.js";
 import { Notice, StatusBadge } from "../ui.jsx";
 import { AdminDialog, AdminEventIdentity, AdminMetric, AdminPageHeader, AdminPanel, AdminProgress, AdminSearch } from "./AdminUI.jsx";
@@ -11,7 +12,7 @@ import AdminTable from "./AdminTable.jsx";
 import Poster from "../Poster.jsx";
 
 export default function AdminEventList() {
-  const { user, org } = useAuth();
+  const { user, org, canManage } = useAuth();
   const { db, actions } = useData();
   const platform = user.role === "platform";
   const [params] = useSearchParams();
@@ -45,7 +46,7 @@ export default function AdminEventList() {
 
   return (
     <>
-      <AdminPageHeader title={platform ? "All events" : "Events"} description={platform ? "Monitor event listings, sales and ticket inventory across your platform." : "Create, publish and manage all of your events."} actions={<><button className="btn btn-secondary" onClick={exportEvents}><AdminIcon name="download" /> Export CSV</button>{!platform && <Link to="/organizer/events/new" className="btn btn-primary"><AdminIcon name="plus" /> New event</Link>}</>} />
+      <AdminPageHeader title={platform ? "All events" : "Events"} description={platform ? "Monitor event listings, sales and ticket inventory across your platform." : "Create, publish and manage all of your events."} actions={<><button className="btn btn-secondary" onClick={exportEvents}><AdminIcon name="download" /> Export CSV</button>{!platform && (canManage ? <Link to="/organizer/events/new" className="btn btn-primary"><AdminIcon name="plus" /> New event</Link> : <button className="btn btn-primary" disabled title="Your organization must be approved first"><AdminIcon name="plus" /> New event</button>)}</>} />
       <div className="admin-metrics">
         <AdminMetric label="Total events" value={count("all")} icon="ticket" color="green" note="All event listings" />
         <AdminMetric label="Published" value={count("published")} icon="check" color="blue" note="Published listings" />
@@ -69,7 +70,7 @@ export default function AdminEventList() {
           { key: "revenue", label: "Revenue", sortValue: (event) => event.metrics.revenue, render: (event) => <strong>{money(event.metrics.revenue)}</strong> },
           { key: "actions", label: "Actions", className: "actions-cell", render: (event) => platform
             ? <button className="btn btn-secondary btn-sm" onClick={() => setSelectedId(event.id)}><AdminIcon name="eye" /> View</button>
-            : <div className="row" style={{ justifyContent: "flex-end", flexWrap: "nowrap" }}><button className="btn btn-secondary btn-sm" disabled={Boolean(busy) || event.status === "cancelled"} onClick={() => toggle(event)}>{busy === event.id ? "Updating…" : event.status === "published" ? "Unpublish" : "Publish"}</button><Link to={`/organizer/events/${event.id}`} className="btn btn-secondary btn-sm">Edit</Link></div> },
+            : <div className="row" style={{ justifyContent: "flex-end", flexWrap: "nowrap" }}><button className="btn btn-secondary btn-sm" disabled={!canManage || Boolean(busy) || event.status === "cancelled"} onClick={() => toggle(event)}>{busy === event.id ? "Updating…" : event.status === "published" ? "Unpublish" : "Publish"}</button><Link to={`/organizer/events/${event.id}`} className="btn btn-secondary btn-sm">Edit</Link></div> },
         ]} />
       </AdminPanel>
       {selected && <AdminDialog
@@ -80,7 +81,7 @@ export default function AdminEventList() {
         onClose={() => setSelectedId(null)}
         footer={<>
           <button type="button" className="btn btn-secondary" onClick={() => setSelectedId(null)}>Close</button>
-          {selected.status === "published" && orgFor(selected.orgId)?.status === "active" && <Link to={`/events/${selected.slug}`} className="btn btn-primary">View public event <AdminIcon name="external" /></Link>}
+          {selected.status === "published" && orgFor(selected.orgId)?.status === "active" && <Link to={eventPath(selected)} className="btn btn-primary">View public event <AdminIcon name="external" /></Link>}
         </>}
       >
         <div className="admin-event-modal-grid">

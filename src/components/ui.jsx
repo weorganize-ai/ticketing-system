@@ -37,6 +37,7 @@ const STATUS_MAP = {
   paid: ["badge-success", "Paid"],
   pending: ["badge-warning", "Pending"],
   draft: ["badge-muted", "Draft"],
+  rejected: ["badge-danger", "Rejected"],
   inactive: ["badge-danger", "Inactive"],
   cancelled: ["badge-danger", "Cancelled"],
   used: ["badge-warning", "Used"],

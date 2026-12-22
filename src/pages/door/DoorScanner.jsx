@@ -93,6 +93,14 @@ export default function DoorScanner() {
     return true;
   }
 
+  // Clear the shown result/error to resume automatic camera scanning.
+  function scanNext() {
+    setResult(null);
+    setScanErr(null);
+    setLastToken("");
+    setCode("");
+  }
+
   async function viewRelatedTickets() {
     const token = code.trim() || lastToken;
     if (!token || !door || accessBusy || scanInFlight.current) return;
@@ -148,7 +156,7 @@ export default function DoorScanner() {
                 <button className="btn btn-secondary btn-sm" disabled={busy || accessBusy || relatedBusy} onClick={closeScanner}>Close scanner</button>
               </div>
               <div className="door-admissions"><span><AdminIcon name="check" /> Recorded admissions</span><strong>{admissions.length}</strong></div>
-              <TicketQrScanner onScan={submitScan} disabled={busy || accessBusy || relatedBusy || Boolean(related)} />
+              <TicketQrScanner onScan={submitScan} disabled={busy || accessBusy || relatedBusy || Boolean(related)} paused={Boolean(result) || Boolean(scanErr)} onScanNext={scanNext} />
               <div className="door-feedback" role="status" aria-live="polite" aria-atomic="true">
                 {busy && <p>Checking ticket…</p>}
                 {scanErr && <Notice kind="error">{scanErr}</Notice>}

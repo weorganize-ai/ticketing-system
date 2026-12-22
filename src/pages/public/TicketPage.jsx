@@ -3,6 +3,7 @@ import { useLocation, useParams, Link } from "react-router-dom";
 import { api } from "../../data/api.js";
 import { fullDate, timeOnly } from "../../lib/format.js";
 import { Notice, StatusBadge } from "../../components/ui.jsx";
+import Loader from "../../components/Loader.jsx";
 import Qr from "../../components/Qr.jsx";
 import ExperienceIcon from "../../components/ExperienceIcon.jsx";
 
@@ -36,7 +37,7 @@ export default function TicketPage() {
   if (!result || result.tickets.length === 0) {
     return (
       <div className="container narrow ticket-confirmation">
-        {!result ? <p role="status">Loading your tickets…</p> : (
+        {!result ? <Loader label="Loading your tickets" /> : (
           <>
             <Notice kind="error">{result.revoked ? "Ticket access has been revoked. Contact the organizer for a new link." : result.notFound ? "No ticket found for that link." : "We couldn’t load your tickets."}</Notice>
             {result.revoked ? <p><Link to="/contact">Contact support</Link></p> : result.notFound ? <p><Link to="/events">Browse events</Link></p> : <button className="btn btn-secondary" onClick={() => setAttempt((value) => value + 1)}>Try again</button>}

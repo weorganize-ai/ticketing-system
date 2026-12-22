@@ -8,7 +8,7 @@ import AdminIcon from "../../components/admin/AdminIcon.jsx";
 import { api } from "../../data/api.js";
 
 export default function OrganizerDoors() {
-  const { org } = useAuth();
+  const { org, canManage } = useAuth();
   const { select, actions } = useData();
   const pins = select.doorPinsFor(org?.id);
   const [form, setForm] = useState({ label: "", pin: "" });
@@ -22,7 +22,7 @@ export default function OrganizerDoors() {
 
   async function add(event) {
     event.preventDefault();
-    if (busy) return;
+    if (busy || !canManage) return;
     setFormError(null);
     if (!form.label.trim() || !/^\d{4,8}$/.test(form.pin)) { setFormError("Enter a door name and a PIN containing 4–8 digits."); return; }
     setBusy(true);
@@ -35,6 +35,7 @@ export default function OrganizerDoors() {
   }
 
   async function toggle(id) {
+    if (!canManage) return;
     setBusy(true); setError(null);
     try { await actions.toggleDoorPin(id); }
     catch (err) { setError(err.message); }
@@ -57,15 +58,17 @@ export default function OrganizerDoors() {
             { key: "label", label: "Door", sortValue: (pin) => pin.label, render: (pin) => <strong>{pin.label}</strong> },
             { key: "status", label: "Status", render: (pin) => <span className={`badge ${pin.active ? "badge-success" : "badge-muted"}`}>{pin.active ? "Active" : "Off"}</span> },
             { key: "pin", label: "PIN", render: (pin) => <DoorPinReveal door={pin} /> },
-            { key: "action", label: "Action", className: "actions-cell", render: (pin) => <button className="btn btn-secondary btn-sm" disabled={busy} onClick={() => toggle(pin.id)}>{pin.active ? "Turn off" : "Turn on"}</button> },
+            { key: "action", label: "Action", className: "actions-cell", render: (pin) => <button className="btn btn-secondary btn-sm" disabled={busy || !canManage} onClick={() => toggle(pin.id)}>{pin.active ? "Turn off" : "Turn on"}</button> },
           ]} />
         </AdminPanel>
         <AdminPanel title="Add door PIN" description="Create access for a new entrance.">
           <form className="admin-form-panel" onSubmit={add}>
+            <fieldset disabled={!canManage} style={{ border: 0, padding: 0, margin: 0, minWidth: 0, display: "contents" }}>
             <Field label="Door name" htmlFor="door-name"><input required id="door-name" maxLength={120} value={form.label} onChange={(event) => setForm({ ...form, label: event.target.value })} placeholder="Main Door" /></Field>
             <Field label="PIN" htmlFor="door-pin" hint="Enter 4–8 digits" validate={(value) => /^\d{4,8}$/.test(value) ? "" : "Enter a PIN containing 4–8 digits."}><input required id="door-pin" inputMode="numeric" pattern="[0-9]{4,8}" minLength={4} maxLength={8} value={form.pin} onChange={(event) => setForm({ ...form, pin: event.target.value.replace(/\D/g, "") })} placeholder="Enter PIN" /></Field>
             {formError && <Notice kind="error">{formError}</Notice>}
             <button className="btn btn-primary btn-block" disabled={busy}><AdminIcon name="plus" /> Add door</button>
+            </fieldset>
             {created && (
               <div role="status" className="door-pin-created">
                 <strong>{created.label} PIN <code>{created.pin}</code></strong>

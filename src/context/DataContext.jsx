@@ -93,6 +93,7 @@ export function DataProvider({ children }) {
     return {
       registerOrganization: (d) => after(api.registerOrganization(d)),
       setOrgStatus: (id, s) => after(api.setOrgStatus(id, s)),
+      rejectOrganization: (id, note) => after(api.rejectOrganization(id, note)),
       createUser: (d) => after(api.createUser(d)),
       updateUser: (id, d) => after(api.updateUser(id, d)),
       deleteUser: (id) => after(api.deleteUser(id)),

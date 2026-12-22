@@ -3,6 +3,7 @@ import { useParams, useNavigate, Link } from "react-router-dom";
 import { useAuth } from "../../context/AuthContext.jsx";
 import { useData } from "../../context/DataContext.jsx";
 import { toLocalInput, money } from "../../lib/format.js";
+import { eventPath } from "../../lib/eventUrl.js";
 import { Card, Notice, Field, RequiredMark, StatusBadge, Empty } from "../../components/ui.jsx";
 import { AdminConfirmDialog, AdminPageHeader, AdminPanel, AdminProgress } from "../../components/admin/AdminUI.jsx";
 import AdminIcon from "../../components/admin/AdminIcon.jsx";
@@ -25,7 +26,7 @@ export default function EventEditor() {
 
 function EventEditorContent({ id }) {
   const navigate = useNavigate();
-  const { org } = useAuth();
+  const { org, canManage } = useAuth();
   const { select, actions } = useData();
 
   const found = id ? select.event(id) : null;
@@ -70,7 +71,7 @@ function EventEditorContent({ id }) {
   }, [coverChoice]);
 
   function chooseCover(file) {
-    if (!file || busy) return;
+    if (!file || busy || !canManage) return;
     setCoverError(null);
     if (!["image/jpeg", "image/png", "image/webp"].includes(file.type)) {
       setCoverError("Choose a JPG, PNG or WebP image.");
@@ -93,6 +94,7 @@ function EventEditorContent({ id }) {
     e.preventDefault();
     setErr(null);
     setMsg(null);
+    if (!canManage) return setErr("Your organization must be approved before you can make changes.");
     if (!form.title.trim()) return setErr("Title is required.");
     if (!form.date || !Number.isFinite(new Date(form.date).getTime())) return setErr("Choose a valid date and time.");
     setBusy(true);
@@ -128,6 +130,7 @@ function EventEditorContent({ id }) {
   }
 
   async function publishToggle() {
+    if (!canManage) return;
     const next = existing.status === "published" ? "draft" : "published";
     setBusy(true);
     setErr(null);
@@ -137,6 +140,7 @@ function EventEditorContent({ id }) {
   }
 
   async function remove() {
+    if (!canManage) return;
     setBusy(true);
     setDeleteError(null);
     try {
@@ -162,9 +166,9 @@ function EventEditorContent({ id }) {
               <AdminIcon name="orders" /> View bookings
             </Link>
             {existing.status === "published" && org?.status === "active" && (
-              <Link to={`/events/${existing.slug}`} className="btn btn-secondary">View event <AdminIcon name="external" /></Link>
+              <Link to={eventPath(existing)} className="btn btn-secondary">View event <AdminIcon name="external" /></Link>
             )}
-            <button className="btn btn-primary" onClick={publishToggle} disabled={busy || coverChanged || existing.status === "cancelled"}>
+            <button className="btn btn-primary" onClick={publishToggle} disabled={!canManage || busy || coverChanged || existing.status === "cancelled"}>
               {existing.status === "published" ? "Unpublish" : "Publish"}
             </button>
           </>
@@ -173,7 +177,7 @@ function EventEditorContent({ id }) {
       <div className="admin-event-editor-grid">
       <AdminPanel title="Event information" description="Set the title, description, schedule and venue.">
       <form onSubmit={save}>
-        <div className="form-grid">
+        <fieldset className="form-grid" disabled={!canManage} style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}>
           <Field label="Title" htmlFor="t">
             <input id="t" required maxLength={MAX_NAME_LENGTH} value={form.title} onChange={set("title")} placeholder="Event name" />
           </Field>
@@ -236,7 +240,7 @@ function EventEditorContent({ id }) {
                 <button type="button" className="btn btn-danger" disabled={busy} onClick={() => { setDeleteError(null); setDeleteOpen(true); }}>Delete event</button>
             )}
           </div>
-        </div>
+        </fieldset>
       </form>
       </AdminPanel>
       <AdminPanel title="Event preview" description="Preview the event card as you edit.">
@@ -247,7 +251,7 @@ function EventEditorContent({ id }) {
         <EventCoverPicker
           file={coverChoice}
           hasSavedCover={Boolean(existing?.coverImage)}
-          busy={busy}
+          busy={busy || !canManage}
           error={coverError}
           onChoose={chooseCover}
           onRemove={() => { setCoverChoice(existing?.coverImage ? null : undefined); setCoverError(null); }}
@@ -261,7 +265,7 @@ function EventEditorContent({ id }) {
       {isNew ? (
         <Notice kind="info">Save the event first, then add ticket tiers.</Notice>
       ) : (
-        <TierManager eventId={existing.id} tiers={tiers} capacity={existing.capacity} />
+        <TierManager eventId={existing.id} tiers={tiers} capacity={existing.capacity} canManage={canManage} />
       )}
       {deleteOpen && existing && <AdminConfirmDialog title="Delete event" description={<>Delete <strong>{existing.title}</strong> and its tickets, orders and ticket tiers? This action cannot be undone.</>} confirmLabel="Delete event" busy={busy} error={deleteError} onConfirm={remove} onClose={() => setDeleteOpen(false)} />}
     </>
@@ -312,7 +316,7 @@ function EventCoverPicker({ file, hasSavedCover, busy, error, onChoose, onRemove
   );
 }
 
-function TierManager({ eventId, tiers, capacity }) {
+function TierManager({ eventId, tiers, capacity, canManage }) {
   const { actions } = useData();
   const blank = { name: "", description: "", price: "", inventory: "", maxPerOrder: 8 };
   const [draft, setDraft] = useState(blank);
@@ -327,7 +331,7 @@ function TierManager({ eventId, tiers, capacity }) {
 
   async function add(e) {
     e.preventDefault();
-    if (adding) return;
+    if (adding || !canManage) return;
     setErr(null);
     if (!draft.name.trim()) return setErr("Tier name is required.");
     setAdding(true);
@@ -349,7 +353,7 @@ function TierManager({ eventId, tiers, capacity }) {
   }
 
   async function saveEdit(t) {
-    if (savingEdit) return;
+    if (savingEdit || !canManage) return;
     setEditError(null);
     if (!editing.name.trim() || editing.name.length > MAX_NAME_LENGTH) return setEditError("Enter a ticket tier name of up to 120 characters.");
     if (!validPrice(editing.price)) return setEditError("Enter a non-negative price with up to two decimal places.");
@@ -404,8 +408,8 @@ function TierManager({ eventId, tiers, capacity }) {
                     <td>{t.maxPerOrder}</td>
                     <td style={{ textAlign: "right" }}>
                       <div className="row" style={{ justifyContent: "flex-end", flexWrap: "nowrap" }}>
-                        <button className="btn btn-secondary btn-sm" disabled={savingEdit} onClick={() => { setEditError(null); setEditing({ id: t.id, name: t.name, description: t.description, price: (t.priceCents / 100).toString(), inventory: t.inventory.toString(), maxPerOrder: t.maxPerOrder.toString() }); }}>Edit</button>
-                        <button className="btn btn-danger btn-sm" onClick={() => actions.deleteTier(t.id)} disabled={t.sold > 0} title={t.sold > 0 ? "Can't delete — tickets sold" : ""}>Delete</button>
+                        <button className="btn btn-secondary btn-sm" disabled={savingEdit || !canManage} onClick={() => { setEditError(null); setEditing({ id: t.id, name: t.name, description: t.description, price: (t.priceCents / 100).toString(), inventory: t.inventory.toString(), maxPerOrder: t.maxPerOrder.toString() }); }}>Edit</button>
+                        <button className="btn btn-danger btn-sm" onClick={() => actions.deleteTier(t.id)} disabled={t.sold > 0 || !canManage} title={t.sold > 0 ? "Can't delete — tickets sold" : ""}>Delete</button>
                       </div>
                     </td>
                   </tr>
@@ -423,7 +427,7 @@ function TierManager({ eventId, tiers, capacity }) {
           {SAMPLE_TIERS.map((sample) => {
             const inventory = capacity > 0 ? Math.min(sample.inventory, remaining) : sample.inventory;
             return (
-              <button key={sample.name} type="button" className="admin-tier-example" disabled={adding}
+              <button key={sample.name} type="button" className="admin-tier-example" disabled={adding || !canManage}
                 onClick={() => { setDraft({ ...sample, inventory: String(inventory) }); setErr(null); }}>
                 <span className="admin-tier-example-icon"><AdminIcon name="ticket" /></span>
                 <span className="admin-tier-example-info">
@@ -447,7 +451,7 @@ function TierManager({ eventId, tiers, capacity }) {
         </div>
         <Field label="Description" htmlFor="new-tier-description"><input id="new-tier-description" maxLength={MAX_DESCRIPTION_LENGTH} value={draft.description} onChange={setD("description")} placeholder="What's included" /></Field>
         {err && <Notice kind="error">{err}</Notice>}
-        <div><button className="btn btn-primary" disabled={adding}><AdminIcon name="plus" /> {adding ? "Adding…" : "Add tier"}</button></div>
+        <div><button className="btn btn-primary" disabled={adding || !canManage}><AdminIcon name="plus" /> {adding ? "Adding…" : "Add tier"}</button></div>
       </form>
     </Card>
   );

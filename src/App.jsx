@@ -92,8 +92,10 @@ export default function App() {
           <Route index element={<LandingPage />} />
           <Route path="events" element={<EventsPage />} />
           <Route path="events/:slug" element={<EventDetailPage />} />
+          <Route path="events/:slug/:id" element={<EventDetailPage />} />
           <Route path="tickets/:code" element={<TicketPage />} />
           <Route path="tickets/:orgId/:token" element={<BookingAccessPage />} />
+          <Route path="recover/:orgId/:token" element={<BookingAccessPage recovery />} />
           <Route path="payment/return" element={<PaymentReturn />} />
           <Route path="login" element={<LoginPage />} />
           <Route path="door/sign-in" element={<DoorLoginPage />} />

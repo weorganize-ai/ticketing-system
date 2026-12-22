@@ -11,7 +11,7 @@ const EMPTY = {
 };
 
 export default function PayoutBankPage() {
-  const { org } = useAuth();
+  const { org, canManage } = useAuth();
   const { select, actions, db } = useData();
   const existing = select.payoutAccountFor(org?.id);
   const [form, setForm] = useState(() => (existing
@@ -29,7 +29,7 @@ export default function PayoutBankPage() {
 
   async function submit(event) {
     event.preventDefault();
-    if (busy) return;
+    if (busy || !canManage) return;
     setError(null); setDone(false); setBusy(true);
     try {
       await actions.savePayoutAccount({ ...form, orgId: org.id });
@@ -54,6 +54,8 @@ export default function PayoutBankPage() {
       <div className="admin-settings-grid">
         <AdminPanel title={existing ? "Update bank account" : "Add bank account"} description="These details are used by the platform to transfer your approved payouts.">
           <form className="admin-form-panel" onSubmit={submit}>
+            {!canManage && <Notice kind="warning">Bank details are locked until an administrator approves your organization.</Notice>}
+            <fieldset disabled={!canManage} style={{ border: 0, padding: 0, margin: 0, minWidth: 0, display: "contents" }}>
             <Field label="Bank region" htmlFor="pay-region" hint="Choose the format that matches your bank.">
               <select id="pay-region" value={form.region} onChange={(e) => switchRegion(e.target.value)}>
                 <option value="IN">India (IFSC / UPI)</option>
@@ -104,6 +106,7 @@ export default function PayoutBankPage() {
             {error && <Notice kind="error">{error}</Notice>}
             {done && <Notice kind="success">Bank details saved securely.</Notice>}
             <button className="btn btn-primary btn-block" disabled={busy}><AdminIcon name="check" /> {busy ? "Saving…" : "Save bank details"}</button>
+            </fieldset>
           </form>
         </AdminPanel>
         <AdminPanel title="Current account on file" description="This is what the platform sees — the full number stays encrypted.">

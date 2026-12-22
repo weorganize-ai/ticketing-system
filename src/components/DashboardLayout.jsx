@@ -7,7 +7,7 @@ import AdminIcon from "./admin/AdminIcon.jsx";
 import AdminAccountMenu from "./admin/AdminAccountMenu.jsx";
 import "../admin.css";
 
-export default function DashboardLayout({ title, context, nav }) {
+export default function DashboardLayout({ title, context, nav, banner }) {
   const { user, org } = useAuth();
   const { db, refresh } = useData();
   const { pathname, search } = useLocation();
@@ -109,7 +109,7 @@ export default function DashboardLayout({ title, context, nav }) {
             <AdminAccountMenu />
           </div>
         </header>
-        <main id="main" className="admin-content"><Outlet /></main>
+        <main id="main" className="admin-content">{banner}<Outlet /></main>
       </div>
     </div>
   );

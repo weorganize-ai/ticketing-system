@@ -42,15 +42,17 @@ function cameraMessage(error) {
   return "The camera couldn’t start. Use a ticket image or enter the token below.";
 }
 
-export default function TicketQrScanner({ onScan, disabled }) {
+export default function TicketQrScanner({ onScan, disabled, paused = false, onScanNext }) {
   const [cameraOn, setCameraOn] = useState(false);
   const [starting, setStarting] = useState(false);
   const [readingImage, setReadingImage] = useState(false);
   const [error, setError] = useState(null);
   const videoRef = useRef(null);
   const scanRef = useRef(onScan);
+  const pausedRef = useRef(paused);
   const mounted = useRef(false);
   useEffect(() => { scanRef.current = onScan; }, [onScan]);
+  useEffect(() => { pausedRef.current = paused; }, [paused]);
   useEffect(() => {
     mounted.current = true;
     return () => { mounted.current = false; };
@@ -77,7 +79,11 @@ export default function TicketQrScanner({ onScan, disabled }) {
         const value = await read(video, video.videoWidth, video.videoHeight, 960);
         if (stopped) return;
         if (value) {
-          if (value !== lastCode || now - lastSeen > 900) {
+          // While paused (a result is on screen), keep the live preview running
+          // but don't auto-submit until the operator taps "Scan next ticket".
+          // lastSeen still updates so the just-scanned ticket isn't re-submitted
+          // the instant scanning resumes if it's still held in frame.
+          if (!pausedRef.current && (value !== lastCode || now - lastSeen > 900)) {
             if (scanRef.current(value)) lastCode = value;
           }
           if (value === lastCode) lastSeen = now;
@@ -171,8 +177,15 @@ export default function TicketQrScanner({ onScan, disabled }) {
           <i /><i /><i /><i />
           {!cameraOn && <AdminIcon name="ticket" />}
         </span>
+        {cameraOn && paused && (
+          <div className="door-camera-next">
+            <button type="button" className="btn btn-primary" onClick={onScanNext} autoFocus>
+              <AdminIcon name="refresh" /> Scan next ticket
+            </button>
+          </div>
+        )}
         <span className="door-camera-caption" role="status">
-          {cameraOn ? (starting ? "Starting camera…" : "Hold one QR code inside the frame") : "Scan one ticket at a time"}
+          {cameraOn ? (paused ? "Scan recorded — tap Scan next ticket" : starting ? "Starting camera…" : "Hold one QR code inside the frame") : "Scan one ticket at a time"}
         </span>
       </div>
       <div className="door-camera-actions">

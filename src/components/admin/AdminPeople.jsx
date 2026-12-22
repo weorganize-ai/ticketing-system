@@ -14,7 +14,7 @@ import { doorPath } from "../../lib/doorAccess.js";
 const ROLES = { platform: "Platform admin", organizer: "Organizer", door: "Door staff" };
 
 export default function AdminPeople() {
-  const { user, org } = useAuth();
+  const { user, org, canManage } = useAuth();
   const { db, actions } = useData();
   const platform = user.role === "platform";
   const [query, setQuery] = useState("");
@@ -47,6 +47,7 @@ export default function AdminPeople() {
   async function save(event) {
     event.preventDefault();
     setDialogError(null);
+    if (!canManage) return setDialogError("Your organization must be approved before you can make changes.");
     const selectedOrg = form.role === "platform" ? null : (platform ? form.orgId : org?.id);
     if (!form.name.trim() || !form.email.trim() || (form.role !== "platform" && !selectedOrg)) {
       setDialogError("Complete the name, email and organization fields."); return;
@@ -69,7 +70,7 @@ export default function AdminPeople() {
   }
 
   async function remove() {
-    if (!removeTarget) return;
+    if (!removeTarget || !canManage) return;
     setBusy(true); setDialogError(null);
     try { await actions.deleteUser(removeTarget.id); setRemoveTarget(null); }
     catch (err) { setDialogError(err.message); }
@@ -78,7 +79,7 @@ export default function AdminPeople() {
 
   return (
     <>
-      <AdminPageHeader title={platform ? "Users & roles" : "Team management"} description={platform ? "Manage account roles and organization memberships." : "Manage organizers and door staff for your organization."} actions={<button className="btn btn-primary" onClick={() => openDialog()}><AdminIcon name="plus" /> {platform ? "Create user" : "Add team member"}</button>} />
+      <AdminPageHeader title={platform ? "Users & roles" : "Team management"} description={platform ? "Manage account roles and organization memberships." : "Manage organizers and door staff for your organization."} actions={<button className="btn btn-primary" disabled={!canManage} onClick={() => openDialog()}><AdminIcon name="plus" /> {platform ? "Create user" : "Add team member"}</button>} />
       <div className={`admin-metrics${platform ? "" : " admin-metrics-three"}`}>
         <AdminMetric label="Total accounts" value={members.length} icon="users" color="green" note="Registered users" />
         {platform && <AdminMetric label="Platform admins" value={members.filter((member) => member.role === "platform").length} icon="overview" color="purple" note="Platform management" />}
@@ -96,7 +97,7 @@ export default function AdminPeople() {
           { key: "name", label: "Account", sortValue: (member) => member.name, render: (member) => <div className="admin-identity"><AdminAvatar name={member.name} /><div><strong className="admin-identity-title">{member.name} {member.id === user.id && <span className="badge badge-muted">You</span>}</strong><span className="admin-identity-subtitle">{member.email}</span></div></div> },
           { key: "role", label: "Role", sortValue: (member) => member.role, render: (member) => <span className="badge badge-info">{ROLES[member.role]}</span> },
           ...(platform ? [{ key: "org", label: "Organization", sortValue: (member) => orgFor(member.orgId)?.name, render: (member) => orgFor(member.orgId)?.name || "Platform" }] : []),
-          { key: "actions", label: "Actions", className: "actions-cell", render: (member) => <div className="row" style={{ justifyContent: "flex-end", flexWrap: "nowrap" }}>{platform && member.role === "door" && member.orgId && <Link className="btn btn-secondary btn-sm" to={doorPath(member.orgId)} target="_blank" rel="noopener noreferrer">Sign-in link <AdminIcon name="external" /></Link>}<button className="btn btn-secondary btn-sm" disabled={busy || (!platform && member.id === user.id)} onClick={() => openDialog(member)}>Edit</button><button className="btn btn-danger btn-sm" disabled={busy || (!platform && member.id === user.id)} onClick={() => requestRemove(member)}>Remove</button></div> },
+          { key: "actions", label: "Actions", className: "actions-cell", render: (member) => <div className="row" style={{ justifyContent: "flex-end", flexWrap: "nowrap" }}>{platform && member.role === "door" && member.orgId && <Link className="btn btn-secondary btn-sm" to={doorPath(member.orgId)} target="_blank" rel="noopener noreferrer">Sign-in link <AdminIcon name="external" /></Link>}<button className="btn btn-secondary btn-sm" disabled={busy || !canManage || (!platform && member.id === user.id)} onClick={() => openDialog(member)}>Edit</button><button className="btn btn-danger btn-sm" disabled={busy || !canManage || (!platform && member.id === user.id)} onClick={() => requestRemove(member)}>Remove</button></div> },
         ]} />
       </AdminPanel>
       {dialog && <AdminDialog

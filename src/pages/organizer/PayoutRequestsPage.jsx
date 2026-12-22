@@ -16,7 +16,7 @@ export const PAYOUT_LABELS = { paid: "Completed" };
 export const payoutLabel = (s) => PAYOUT_LABELS[s] || s.charAt(0).toUpperCase() + s.slice(1);
 
 export default function PayoutRequestsPage() {
-  const { org } = useAuth();
+  const { org, canManage } = useAuth();
   const { select, actions } = useData();
   const balance = select.payoutBalanceFor(org?.id) || { grossCents: 0, feeCents: 0, feePercent: 0, netCents: 0, committedCents: 0, availableCents: 0 };
   const account = select.payoutAccountFor(org?.id);
@@ -29,7 +29,7 @@ export default function PayoutRequestsPage() {
 
   async function submit(event) {
     event.preventDefault();
-    if (busy) return;
+    if (busy || !canManage) return;
     setFormError(null); setBusy(true);
     try {
       const cents = Math.round(Number(amount) * 100);
@@ -40,6 +40,7 @@ export default function PayoutRequestsPage() {
   }
 
   async function cancel(id) {
+    if (!canManage) return;
     setError(null); setBusy(true);
     try { await actions.cancelPayout(id); }
     catch (err) { setError(err.message); }
@@ -62,11 +63,13 @@ export default function PayoutRequestsPage() {
             { key: "amount", label: "Amount", sortValue: (r) => r.amountCents, render: (r) => <strong>{money(r.amountCents)}</strong> },
             { key: "status", label: "Status", render: (r) => <span className={`badge ${PAYOUT_BADGE[r.status]}`}>{payoutLabel(r.status)}</span> },
             { key: "detail", label: "Details", render: (r) => r.status === "paid" ? <span className="muted">Ref: {r.paidReference}</span> : r.status === "rejected" && r.adminNote ? <span className="muted">{r.adminNote}</span> : r.note ? <span className="muted">{r.note}</span> : <span className="muted">—</span> },
-            { key: "action", label: "Action", className: "actions-cell", render: (r) => r.status === "pending" ? <button className="btn btn-secondary btn-sm" disabled={busy} onClick={() => cancel(r.id)}>Cancel</button> : null },
+            { key: "action", label: "Action", className: "actions-cell", render: (r) => r.status === "pending" ? <button className="btn btn-secondary btn-sm" disabled={busy || !canManage} onClick={() => cancel(r.id)}>Cancel</button> : null },
           ]} />
         </AdminPanel>
         <AdminPanel title="Request a payout" description="Funds are sent to your saved bank account after admin approval.">
-          {!account ? (
+          {!canManage ? (
+            <Notice kind="warning">Payout requests are locked until an administrator approves your organization.</Notice>
+          ) : !account ? (
             <Notice kind="warning">Add your <Link to="/organizer/payouts/bank">bank details</Link> before requesting a payout.</Notice>
           ) : balance.availableCents <= 0 ? (
             <Notice kind="info">You have no available balance to redeem right now.</Notice>

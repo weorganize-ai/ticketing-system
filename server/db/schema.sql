@@ -8,6 +8,7 @@ DROP TABLE IF EXISTS email_outbox CASCADE;
 DROP TABLE IF EXISTS ticketing_migrations CASCADE;
 DROP TABLE IF EXISTS ticketing_rate_limits CASCADE;
 DROP TABLE IF EXISTS ticket_recovery CASCADE;
+DROP TABLE IF EXISTS recovery_grants CASCADE;
 DROP TABLE IF EXISTS "session" CASCADE;
 DROP TABLE IF EXISTS order_items     CASCADE;
 DROP TABLE IF EXISTS orders          CASCADE;
@@ -32,7 +33,8 @@ CREATE TABLE organizations (
   contact_phone TEXT NOT NULL DEFAULT '',
   website       TEXT NOT NULL DEFAULT '',
   status        TEXT NOT NULL DEFAULT 'pending'
-                  CHECK (status IN ('pending', 'active', 'inactive')),
+                  CHECK (status IN ('pending', 'active', 'inactive', 'rejected')),
+  review_note   TEXT NOT NULL DEFAULT '',
   created_at    TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 

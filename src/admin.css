@@ -482,6 +482,21 @@
 .door-camera-guide i:nth-child(3) { bottom: 0; left: 0; border-bottom-width: 3px; border-left-width: 3px; border-bottom-left-radius: 9px; }
 .door-camera-guide i:nth-child(4) { bottom: 0; right: 0; border-bottom-width: 3px; border-right-width: 3px; border-bottom-right-radius: 9px; }
 .door-camera-caption { position: absolute; bottom: 10px; padding: 3px 9px; border-radius: 6px; background: rgb(20 45 38 / 0.92); font-size: 0.8rem; text-align: center; }
+.door-camera-next { position: absolute; inset: 0; z-index: 1; display: grid; place-items: center; background: rgb(12 28 23 / 0.62); backdrop-filter: blur(2px); }
+.door-camera-next .btn { min-height: 48px; padding: 0 22px; font-size: 1.02rem; box-shadow: 0 6px 20px rgb(0 0 0 / 0.35); }
+.door-camera-next .btn .admin-icon { width: 18px; height: 18px; }
+.org-status-banner { display: flex; align-items: flex-start; gap: 14px; margin: 0 0 22px; padding: 16px 18px; border: 1px solid; border-radius: 14px; }
+.org-status-banner .org-status-icon { display: grid; place-items: center; flex: none; width: 38px; height: 38px; border-radius: 50%; }
+.org-status-banner .org-status-icon .admin-icon { width: 20px; height: 20px; }
+.org-status-banner strong { display: block; font-size: 1.02rem; line-height: 1.3; }
+.org-status-banner p { margin: 5px 0 0; font-size: 0.9rem; line-height: 1.5; }
+.org-status-banner a { font-weight: 600; text-decoration: underline; color: inherit; }
+.org-status-pending { background: #fff8e6; border-color: #f0dca3; color: #7a5a10; }
+.org-status-pending .org-status-icon { background: #f5d272; color: #6b4e0c; }
+.org-status-rejected { background: #fbe9e7; border-color: #edcbc6; color: #872f29; }
+.org-status-rejected .org-status-icon { background: #d9544a; color: #fff; }
+.org-status-inactive { background: #eef1f4; border-color: #d4dae0; color: #44525e; }
+.org-status-inactive .org-status-icon { background: #8795a1; color: #fff; }
 .door-camera-actions { display: flex; flex-wrap: wrap; gap: 10px; }
 .door-camera-actions > .btn { flex: 1 1 135px; min-height: 44px; }
 .door-image-input { position: relative; }

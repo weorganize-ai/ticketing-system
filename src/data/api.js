@@ -101,6 +101,8 @@ export const api = {
   registerOrganization: (data) => req("/api/organizations", { method: "POST", body: data }),
   setOrgStatus: (id, status) =>
     req(`/api/organizations/${id}/status`, { method: "PATCH", body: { status } }),
+  rejectOrganization: (id, note) =>
+    req(`/api/organizations/${id}/reject`, { method: "POST", body: { note } }),
 
   createUser: (data) => req("/api/users", { method: "POST", body: data }),
   updateUser: (id, data) => req(`/api/users/${id}`, { method: "PATCH", body: data }),
@@ -127,6 +129,8 @@ export const api = {
   verifyTicketRecovery: (eventId, body) => req(`/api/events/${encodeURIComponent(eventId)}/ticket-recovery/verify`, { method: "POST", body }),
   getBookingAccess: (orgId, token) => req(`/api/booking-access/${encodeURIComponent(orgId)}/${encodeURIComponent(token)}`),
   unlockBookingAccess: (orgId, token, body) => req(`/api/booking-access/${encodeURIComponent(orgId)}/${encodeURIComponent(token)}/unlock`, { method: "POST", body }),
+  getRecoveryAccess: (orgId, token) => req(`/api/recovery-access/${encodeURIComponent(orgId)}/${encodeURIComponent(token)}`),
+  unlockRecoveryAccess: (orgId, token, body) => req(`/api/recovery-access/${encodeURIComponent(orgId)}/${encodeURIComponent(token)}/unlock`, { method: "POST", body }),
   revokeBookingAccess: (id) => req(`/api/orders/${encodeURIComponent(id)}/booking-access/revoke`, { method: "POST" }),
   sendBookingAccess: (id) => req(`/api/orders/${encodeURIComponent(id)}/booking-access/send`, { method: "POST" }),
   unlockDoor: (userId, pin) => req("/api/door/unlock", { method: "POST", body: { userId, pin } }),

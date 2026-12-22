@@ -1,6 +1,8 @@
-import { useMemo, useState } from "react";
-import { useParams, useNavigate, Link } from "react-router-dom";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { useParams, useNavigate, useSearchParams, Link } from "react-router-dom";
 import { useData } from "../../context/DataContext.jsx";
+import { eventPath } from "../../lib/eventUrl.js";
+import { saveBookingDraft, loadBookingDraft, clearBookingDraft } from "../../lib/bookingDraft.js";
 import { money, fullDate, timeOnly } from "../../lib/format.js";
 import { Notice, Field, RequiredMark } from "../../components/ui.jsx";
 import Turnstile, { useTurnstile } from "../../components/Turnstile.jsx";
@@ -14,16 +16,29 @@ const SINGULAR_TICKET_NAMES = new Map([
 ]);
 
 export default function EventDetailPage() {
-  const { slug } = useParams();
-  return <EventBooking key={slug} slug={slug} />;
+  const { slug, id } = useParams();
+  return <EventBooking key={id || slug} slug={slug} id={id} />;
 }
 
-function EventBooking({ slug }) {
+function EventBooking({ slug, id }) {
   const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
   const { select, actions, config, refresh } = useData();
   const verification = useTurnstile();
 
-  const event = select.eventBySlug(slug);
+  // Resolve by id when present (authoritative); fall back to slug for legacy
+  // /events/<slug> links. The id disambiguates same-titled events across orgs.
+  const event = id ? select.event(id) : select.eventBySlug(slug);
+
+  // Send every visitor to the canonical /events/<slug>/<id> URL so links are
+  // unambiguous and stay readable (legacy slug links and stale slugs self-heal).
+  const canonical = event ? eventPath(event) : null;
+  const currentPath = id
+    ? `/events/${encodeURIComponent(slug)}/${encodeURIComponent(id)}`
+    : `/events/${encodeURIComponent(slug)}`;
+  useEffect(() => {
+    if (canonical && canonical !== currentPath) navigate(canonical, { replace: true });
+  }, [canonical, currentPath, navigate]);
   const org = event && select.org(event.orgId);
   const tiers = event ? select.tiersFor(event.id).filter((t) => t.active) : [];
 
@@ -35,6 +50,31 @@ function EventBooking({ slug }) {
   const [showGuestErrors, setShowGuestErrors] = useState(false);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState(null);
+  const [restoredNotice, setRestoredNotice] = useState(false);
+  const restoredRef = useRef(false);
+
+  // Returning from a cancelled/abandoned Stripe checkout: Stripe sends the buyer
+  // back to /events/<slug>/<id>?checkout=cancelled, a fresh page load that wiped
+  // the form. Restore the draft saved just before the redirect so they don't have
+  // to re-type their selection and details. Success returns via /payment/return,
+  // so this never fires on a completed booking.
+  useEffect(() => {
+    if (restoredRef.current) return;
+    if (searchParams.get("checkout") !== "cancelled" || !event) return;
+    restoredRef.current = true;
+    const draft = loadBookingDraft(event.id);
+    if (draft) {
+      if (draft.qty) setQty(draft.qty);
+      if (draft.buyer) setBuyer(draft.buyer);
+      if (draft.guestNames) setGuestNames(draft.guestNames);
+      if (typeof draft.buyerAttending === "boolean") setBuyerAttending(draft.buyerAttending);
+      setRestoredNotice(true);
+    }
+    // Drop the marker so a refresh doesn't re-trigger and the URL stays clean.
+    const next = new URLSearchParams(searchParams);
+    next.delete("checkout");
+    setSearchParams(next, { replace: true });
+  }, [event, searchParams, setSearchParams]);
 
   const lines = useMemo(
     () =>
@@ -108,12 +148,15 @@ function EventBooking({ slug }) {
         // Real payment: create a Stripe Checkout session and redirect.
         const session = await actions.createCheckoutSession(cart);
         if (session.mode === "stripe" && session.url) {
+          // Persist the draft so a Back/Cancel on Stripe can restore the form.
+          saveBookingDraft(event.id, { qty, buyer, guestNames, buyerAttending });
           window.location.href = session.url;
           return;
         }
       }
       // Demo payment: issue tickets immediately.
       const { tickets } = await (simulate ? actions.simulatePayment(cart) : actions.checkout({ ...cart, channel: "online" }));
+      clearBookingDraft(event.id);
       navigate(`/tickets/${tickets[0].code}`, { state: { codes: tickets.map((t) => t.code) } });
     } catch (e2) {
       verification.reset();
@@ -158,6 +201,7 @@ function EventBooking({ slug }) {
             <h2>Get tickets</h2>
             <p>Choose your ticket type and complete your booking.</p>
           </div>
+          {restoredNotice && <Notice kind="info">Payment cancelled — we've kept your booking details. Review them and try again.</Notice>}
           <section className="booking-form-section">
             <h3><span className="booking-step-number">1</span><span>Select tickets<RequiredMark /></span></h3>
             {tiers.length === 0 && <p className="muted">Tickets are currently unavailable for this event.</p>}

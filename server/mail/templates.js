@@ -42,6 +42,29 @@ export function bookingEmail(order, event, tickets) {
   });
 }
 
+// Sent after a successful recovery code: one secure link + one PIN that opens
+// every booking the buyer made with this email for the event.
+export function bookingRecoveryEmail(to, event, grant) {
+  const { orgId, token, pin, bookingCount, ticketCount } = grant;
+  return renderEmail("booking", to, {
+    subject: `Your tickets for ${event.title}`,
+    preview: "Open one secure link to view all your bookings for this event.",
+    status: "Ticket recovery",
+    paragraphs: [
+      `Here are all your bookings for ${event.title}. Open the link below and enter the booking PIN to view every ticket and QR code — ${bookingCount} booking${bookingCount === 1 ? "" : "s"}, ${ticketCount} ticket${ticketCount === 1 ? "" : "s"} in total.`,
+    ],
+    detailsTitle: "Your tickets",
+    details: [
+      ...eventDetails(event),
+      ["Bookings", bookingCount],
+      ["Tickets", ticketCount],
+      ["Booking access PIN", pin],
+    ],
+    action: link("View all my tickets", `/recover/${encodeURIComponent(orgId)}/${token}`),
+    note: "This link replaces any previous recovery link. Enter the six-digit PIN to open your tickets; three incorrect attempts lock access for 30 minutes. Keep the link and PIN private.",
+  });
+}
+
 export function ticketRecoveryEmail(to, event, code) {
   return renderEmail("booking", to, {
     subject: `Your ticket recovery code · ${event.title}`,
@@ -96,6 +119,17 @@ export function organizationEmail(org, transition, to = org.contact_email) {
       status: "Inactive",
       tone: "red",
       paragraphs: [`${org.name} is currently inactive. Contact Ticketing support for help.`],
+      action: link("Contact support", "/contact"),
+    },
+    rejected: {
+      subject: "Organizer application not approved",
+      preview: "An update on your Ticketing organizer application.",
+      status: "Not approved",
+      tone: "red",
+      paragraphs: [`We’ve reviewed the application for ${org.name} and are unable to approve it at this time.`],
+      note: org.review_note
+        ? `Reason from our team:\n${org.review_note}`
+        : "You’re welcome to contact our team if you have questions or would like to reapply.",
       action: link("Contact support", "/contact"),
     },
   };
@@ -165,11 +199,46 @@ export function contactEmail({ to, name, from, topic, message, eventTitle }) {
   }, from);
 }
 
+// Payout lifecycle notice to the organizer. `request` is the payout_requests row.
+export function payoutEmail(to, request, org, transition) {
+  const amount = usd.format((request.amount_cents || 0) / 100);
+  const account = `${request.account_holder || "your account"} · •••• ${request.account_last4 || "----"}`;
+  const requested = request.requested_at ? eventDate.format(new Date(request.requested_at)) : "";
+  const action = link("View payouts", "/organizer/payouts");
+  const baseDetails = [["Organization", org?.name], ["Amount", amount], ["To account", account], ["Requested", requested]];
+
+  const variants = {
+    processing: {
+      subject: `Payout of ${amount} is being processed`,
+      preview: "Your payout is on the way.",
+      status: "Processing",
+      tone: "blue",
+      paragraphs: [`Good news — your payout of ${amount} for ${org?.name || "your organization"} has been approved and the bank transfer is now being processed. We’ll email you again once it has completed.`],
+      details: baseDetails,
+    },
+    paid: {
+      subject: `Payout of ${amount} completed`,
+      preview: "Your payout has been sent.",
+      status: "Completed",
+      tone: "green",
+      paragraphs: [`Your payout of ${amount} has been completed and sent to ${account}. Please allow a little time for it to appear in your bank account.`],
+      details: [...baseDetails, ["Reference", request.paid_reference], ["Completed", request.paid_at ? eventDate.format(new Date(request.paid_at)) : ""]],
+    },
+  };
+
+  const variant = variants[transition] || variants.processing;
+  return renderEmail("organization", to, {
+    preview: variant.preview, status: variant.status, tone: variant.tone,
+    subject: variant.subject, paragraphs: variant.paragraphs,
+    detailsTitle: "Payout details", details: variant.details, action,
+  });
+}
+
 export function eventEmail(to, event, status) {
   const cancelled = status === "cancelled";
   const helpPath = `/contact?${new URLSearchParams({ eventId: event.id })}`;
   const contact = link("Contact the organizer", helpPath);
-  const eventPage = !cancelled && event.slug ? link("View event", `/events/${encodeURIComponent(event.slug)}`) : null;
+  const eventPage = !cancelled && event.slug ? link("View event", `/events/${encodeURIComponent(event.slug)}/${encodeURIComponent(event.id)}`) : null;
   return renderEmail("event", to, {
     subject: cancelled ? `Event cancelled · ${event.title}` : `Event update · ${event.title}`,
     preview: cancelled ? "Your event has been cancelled." : "Review the latest event details before travelling.",

@@ -8,10 +8,10 @@ import { AdminAvatar, AdminEventIdentity, AdminMetric, AdminPageHeader, AdminPan
 import { SalesChart, SalesChannels } from "./AdminCharts.jsx";
 import AdminTable from "./AdminTable.jsx";
 import AdminIcon from "./AdminIcon.jsx";
-import { Empty, Notice, StatusBadge } from "../ui.jsx";
+import { Empty, StatusBadge } from "../ui.jsx";
 
 export default function DashboardOverview() {
-  const { user, org } = useAuth();
+  const { user, org, canManage } = useAuth();
   const { db } = useData();
   const [period, setPeriod] = useState("30");
   const platform = user.role === "platform";
@@ -36,9 +36,8 @@ export default function DashboardOverview() {
     <>
       <AdminPageHeader title={platform ? "Platform overview" : "Organizer overview"} description={platform ? `Welcome back, ${user.name}. Monitor performance across your event network.` : `Monitor sales and event activity for ${org?.name || "your organization"}.`} actions={<>
         <AdminPeriodSelect value={period} onChange={setPeriod} />
-        {platform ? <Link to="/platform/reports" className="btn btn-primary"><AdminIcon name="chart" /> View reports</Link> : <Link to="/organizer/events/new" className="btn btn-primary"><AdminIcon name="plus" /> New event</Link>}
+        {platform ? <Link to="/platform/reports" className="btn btn-primary"><AdminIcon name="chart" /> View reports</Link> : canManage ? <Link to="/organizer/events/new" className="btn btn-primary"><AdminIcon name="plus" /> New event</Link> : <button className="btn btn-primary" disabled title="Your organization must be approved first"><AdminIcon name="plus" /> New event</button>}
       </>} />
-      {!platform && org?.status !== "active" && <div className="admin-section-gap"><Notice kind="warning">Your organization is <strong>{org?.status}</strong>. Public events become visible when the organization is active.</Notice></div>}
       <div className="admin-metrics">
         <AdminMetric label="Gross revenue" value={money(stats.revenue)} icon="money" color="green" change={previous && percentageChange(stats.revenue, previous.revenue)} note={comparison(previous?.revenue)} />
         <AdminMetric label="Paid orders" value={stats.orderCount.toLocaleString()} icon="orders" color="blue" change={previous && percentageChange(stats.orderCount, previous.orderCount)} note={comparison(previous?.orderCount)} />
@@ -55,7 +54,7 @@ export default function DashboardOverview() {
             const metrics = eventMetrics(event, db.tiers, orders);
             const href = platform ? `/platform/events?search=${encodeURIComponent(event.title)}` : `/organizer/events/${event.id}`;
             return <div key={event.id} className="admin-compact-row"><AdminEventIdentity event={event} href={href} /><div className="admin-upcoming-progress"><small>{fullDate(event.date)}</small><AdminProgress value={metrics.sold} total={metrics.inventory} /></div></div>;
-          })}</div> : <Empty title="No upcoming events">{platform ? "Published future events will appear here." : <Link to="/organizer/events/new">Create an event</Link>}</Empty>}
+          })}</div> : <Empty title="No upcoming events">{platform ? "Published future events will appear here." : canManage ? <Link to="/organizer/events/new">Create an event</Link> : "Events can be created once your organization is approved."}</Empty>}
         </AdminPanel>
         {platform ? (
           <AdminPanel title="Organization activity" description={`${activeOrgs} active of ${db.organizations.length} organizations`} action={<Link to="/platform/organizations">Manage <AdminIcon name="arrow" /></Link>}>

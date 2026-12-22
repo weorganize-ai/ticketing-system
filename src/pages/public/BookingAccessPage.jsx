@@ -2,16 +2,19 @@ import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { api } from "../../data/api.js";
 import { Field, Notice } from "../../components/ui.jsx";
+import Loader from "../../components/Loader.jsx";
 import ExperienceIcon from "../../components/ExperienceIcon.jsx";
 import Turnstile, { useTurnstile } from "../../components/Turnstile.jsx";
 import { TicketCollection } from "./TicketPage.jsx";
 
-export default function BookingAccessPage() {
+export default function BookingAccessPage({ recovery = false }) {
   const { orgId, token } = useParams();
-  return <BookingAccess key={`${orgId}/${token}`} orgId={orgId} token={token} />;
+  return <BookingAccess key={`${orgId}/${token}`} orgId={orgId} token={token} recovery={recovery} />;
 }
 
-function BookingAccess({ orgId, token }) {
+function BookingAccess({ orgId, token, recovery }) {
+  const getAccess = recovery ? api.getRecoveryAccess : api.getBookingAccess;
+  const unlockAccess = recovery ? api.unlockRecoveryAccess : api.unlockBookingAccess;
   const [result, setResult] = useState(null);
   const [error, setError] = useState(null);
   const [loaded, setLoaded] = useState(false);
@@ -30,7 +33,7 @@ function BookingAccess({ orgId, token }) {
       if (pending) return;
       pending = true;
       try {
-        const value = await api.getBookingAccess(orgId, token);
+        const value = await getAccess(orgId, token);
         if (active) { setResult(value); setError(null); }
       } catch (err) {
         if (active) { setResult(null); setError(err); }
@@ -55,8 +58,8 @@ function BookingAccess({ orgId, token }) {
     if (busy || pin.length !== 6 || !verification.ready) return;
     setBusy(true);
     try {
-      await api.unlockBookingAccess(orgId, token, { pin, turnstileToken: verification.token });
-      setResult(await api.getBookingAccess(orgId, token));
+      await unlockAccess(orgId, token, { pin, turnstileToken: verification.token });
+      setResult(await getAccess(orgId, token));
       setError(null);
     } catch (err) {
       setError(err);
@@ -77,7 +80,7 @@ function BookingAccess({ orgId, token }) {
         <span className="success-icon"><ExperienceIcon name="shield" /></span>
         <h1>{singleTicket ? "Access your ticket" : "Access your tickets"}</h1>
         <p>Enter the six-digit booking PIN from your confirmation email to view {singleTicket ? "your ticket and QR code." : "your tickets and QR codes."}</p>
-        {!loaded ? <p role="status">Checking booking access…</p> : <>
+        {!loaded ? <Loader label="Checking booking access" /> : <>
           {error && error.code !== "PIN_REQUIRED" && <Notice kind={locked ? "warning" : "error"}>{error.message}{locked && error.lockedUntil && <p>Try again after <strong>{new Date(error.lockedUntil).toLocaleString()}</strong>.</p>}</Notice>}
           {needsPin && <form className="form-grid" onSubmit={unlock}>
             <Field label="Booking PIN" htmlFor="booking-pin" required hint="Three incorrect attempts lock booking access for 30 minutes." validate={(value) => /^\d{6}$/.test(value) ? "" : "Enter the six-digit booking PIN."}>

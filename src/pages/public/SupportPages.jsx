@@ -3,8 +3,10 @@ import { Link, useSearchParams } from "react-router-dom";
 import { api } from "../../data/api.js";
 import { useData } from "../../context/DataContext.jsx";
 import { dateTime } from "../../lib/format.js";
+import { eventPath } from "../../lib/eventUrl.js";
 import { validEmail } from "../../lib/formValidation.js";
 import { Field, Notice } from "../../components/ui.jsx";
+import Loader from "../../components/Loader.jsx";
 import Turnstile, { useTurnstile } from "../../components/Turnstile.jsx";
 import ExperienceIcon from "../../components/ExperienceIcon.jsx";
 import InfoPageHeader from "../../components/InfoPageHeader.jsx";
@@ -154,7 +156,7 @@ function ContactDetails({ lookup, initialTopic }) {
 
   const recipient = scoped ? contact : { name: "Ticketing support", email: config.supportEmail || siteConfig.supportEmail };
   const event = contact?.event;
-  const backToEvent = event?.status === "published" ? `/events/${event.slug}` : "/events";
+  const backToEvent = event?.status === "published" ? eventPath(event) : "/events";
   const backLabel = event?.status === "published" ? "Back to event" : "Browse events";
 
   return (
@@ -166,7 +168,7 @@ function ContactDetails({ lookup, initialTopic }) {
       />
       {scoped && !recipient ? (
         <div className="container info-section">
-          {error ? <><Notice kind="error">{error}</Notice><p><Link to="/events">Browse events</Link></p></> : <p role="status">Loading organizer contact…</p>}
+          {error ? <><Notice kind="error">{error}</Notice><p><Link to="/events">Browse events</Link></p></> : <Loader label="Loading organizer contact" />}
         </div>
       ) : (
         <div className="container info-section contact-layout">

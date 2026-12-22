@@ -1,5 +1,6 @@
 import { Link } from "react-router-dom";
 import { useData } from "../context/DataContext.jsx";
+import { eventPath } from "../lib/eventUrl.js";
 import { money, monthShort, dayNum, fullDate } from "../lib/format.js";
 import Poster from "./Poster.jsx";
 import ExperienceIcon from "./ExperienceIcon.jsx";
@@ -23,7 +24,7 @@ export default function EventCard({ event }) {
     : null;
 
   return (
-    <Link to={`/events/${event.slug}`} className="ev-card">
+    <Link to={eventPath(event)} className="ev-card">
       <div className="ev-poster">
         <Poster category={event.category} color={event.coverColor} slug={event.slug} coverImage={event.coverImage} title={event.title} />
         <span className="ev-date">
