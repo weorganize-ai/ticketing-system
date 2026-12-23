@@ -33,22 +33,55 @@ async function fetchCsrf() {
   return csrfToken;
 }
 
-async function req(path, options = {}, retry = true) {
+const REQUEST_TIMEOUT_MS = 30000;
+const STARTUP_MAX_RETRIES = 6;
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+async function req(path, options = {}, retry = true, startupAttempt = 0) {
   const method = (options.method || "GET").toUpperCase();
   const mutating = method !== "GET" && method !== "HEAD";
   const multipart = options.body instanceof FormData;
 
   if (mutating && !csrfToken) await fetchCsrf();
 
-  const res = await fetch(`${BASE}${path}`, {
-    method,
-    credentials: "include",
-    headers: {
-      ...(!multipart && { "Content-Type": "application/json" }),
-      ...(mutating ? { "x-csrf-token": csrfToken } : {}),
-    },
-    body: multipart ? options.body : options.body ? JSON.stringify(options.body) : undefined,
-  });
+  // Per-attempt timeout so a stalled connection (e.g. the dev proxy while the
+  // API is still starting) can never leave a page spinning forever.
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
+  let res;
+  try {
+    res = await fetch(`${BASE}${path}`, {
+      method,
+      credentials: "include",
+      signal: controller.signal,
+      headers: {
+        ...(!multipart && { "Content-Type": "application/json" }),
+        ...(mutating ? { "x-csrf-token": csrfToken } : {}),
+      },
+      body: multipart ? options.body : options.body ? JSON.stringify(options.body) : undefined,
+    });
+  } catch (error) {
+    // Aborted (timeout) or the connection failed outright. During the brief
+    // server startup window the API may not be reachable yet — retry a few
+    // times before surfacing an error.
+    if (startupAttempt < STARTUP_MAX_RETRIES) {
+      await sleep(700);
+      return req(path, options, retry, startupAttempt + 1);
+    }
+    throw new Error("The server isn't responding. Please check your connection and try again.");
+  } finally {
+    clearTimeout(timer);
+  }
+
+  // Server is up but still migrating — it returns 503/STARTING. Retry quietly.
+  if (res.status === 503 && startupAttempt < STARTUP_MAX_RETRIES) {
+    let starting = false;
+    try { starting = (await res.clone().json()).code === "STARTING"; } catch { /* ignore */ }
+    if (starting) {
+      await sleep(700);
+      return req(path, options, retry, startupAttempt + 1);
+    }
+  }
 
   // Stale/invalid CSRF token — refresh once and retry.
   if (res.status === 403 && retry) {

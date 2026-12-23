@@ -136,6 +136,17 @@ app.use(
   })
 );
 
+// Until the database has finished connecting and migrating, answer API calls
+// with a fast, retryable 503 instead of leaving requests to hang or the port
+// refusing connections (which, behind the dev proxy, shows as an endless
+// "Loading…" in the browser). Clients auto-retry this during startup.
+let dbReady = false;
+app.use("/api", (req, res, next) => {
+  if (dbReady) return next();
+  res.set("Retry-After", "1");
+  return res.status(503).json({ error: "The server is starting. Please try again in a moment.", code: "STARTING" });
+});
+
 // Coarse rate limit for the whole API.
 app.use("/api", globalLimiter);
 
@@ -1783,6 +1794,8 @@ CREATE INDEX IF NOT EXISTS idx_orders_recovery_email ON orders(event_id,lower(bu
     await upgradeOrderReferences(client);
     await client.query("INSERT INTO ticketing_migrations(version) VALUES ($1)", [version]);
   }).catch((error) => { databaseReady = undefined; throw error; });
+  // Flip the readiness flag once migrations finish so the /api gate opens.
+  databaseReady.then(() => { dbReady = true; }, () => {});
   return databaseReady;
 }
 
