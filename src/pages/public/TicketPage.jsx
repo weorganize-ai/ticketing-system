@@ -54,6 +54,8 @@ export function TicketCollection({ tickets, failures = 0, onRetry }) {
   const event = tickets[0].event;
   const orderReference = tickets[0].orderReference;
   const contactParams = new URLSearchParams({ eventId: event.id, topic: "Tickets" });
+  // Dummy wallet actions for now — no pass is generated yet.
+  const [walletNote, setWalletNote] = useState("");
 
   return (
     <div className="container">
@@ -62,10 +64,19 @@ export function TicketCollection({ tickets, failures = 0, onRetry }) {
         <h1>{tickets.length === 1 ? "Your ticket is ready!" : "Your tickets are ready!"}</h1>
         {orderReference && <p className="muted">Order ID <code>{orderReference}</code></p>}
         <p>{tickets.length} {tickets.length === 1 ? "ticket" : "tickets"} issued. Show each attendee’s QR code at the door. Keep your tickets private.</p>
-        <div className="row">
+        <div className="ticket-actions">
           <button type="button" className="btn btn-primary" onClick={() => window.print()}>Print / save tickets</button>
           <Link to="/events" className="btn public-outline-button">Browse more events <ExperienceIcon name="arrow" /></Link>
+          <button type="button" className="btn-wallet" onClick={() => setWalletNote("Apple Wallet passes are coming soon.")}>
+            <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" fill="currentColor"><path d="M17.05 12.94c-.03-2.3 1.88-3.4 1.96-3.46-1.07-1.56-2.73-1.78-3.32-1.8-1.41-.14-2.76.83-3.48.83-.72 0-1.83-.81-3.01-.79-1.55.02-2.98.9-3.78 2.29-1.61 2.8-.41 6.94 1.16 9.21.77 1.11 1.68 2.36 2.87 2.31 1.15-.05 1.59-.74 2.98-.74 1.39 0 1.78.74 3 .72 1.24-.02 2.02-1.13 2.78-2.25.88-1.29 1.24-2.54 1.26-2.6-.03-.01-2.42-.93-2.45-3.69zM14.77 6.1c.64-.77 1.07-1.85.95-2.92-.92.04-2.03.61-2.69 1.38-.59.68-1.11 1.77-.97 2.82 1.03.08 2.07-.52 2.71-1.28z"/></svg>
+            <span><small>Add to</small><strong>Apple Wallet</strong></span>
+          </button>
+          <button type="button" className="btn-wallet" onClick={() => setWalletNote("Samsung Wallet passes are coming soon.")}>
+            <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><rect x="2.5" y="5.5" width="19" height="13" rx="2.5"/><path d="M2.5 10h19"/><circle cx="17" cy="14" r="1.2" fill="currentColor" stroke="none"/></svg>
+            <span><small>Add to</small><strong>Samsung Wallet</strong></span>
+          </button>
         </div>
+        {walletNote && <p className="wallet-note muted" role="status">{walletNote}</p>}
       </div>
       {tickets.some((ticket) => ticket.isTest) && <Notice kind="info">Test payment successful. No money was charged. These tickets are for testing.</Notice>}
       {failures > 0 && (

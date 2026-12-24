@@ -266,10 +266,20 @@
 .success-panel .row { justify-content: center; margin-top: 22px; }
 .success-icon { display: grid; place-items: center; margin-inline: auto; width: 66px; height: 66px; border-radius: 50%; background: #e4eee2; color: #215346; }
 .success-icon .experience-icon { width: 34px; height: 34px; }
-.ticket-confirmation { text-align: center; max-width: 740px; margin: 0 auto 28px; }
-.ticket-confirmation h1 { font-size: clamp(2.2rem, 4vw, 3.15rem); letter-spacing: -0.05em; margin: 16px 0 10px; }
-.ticket-confirmation p { color: var(--mute); margin-bottom: 18px; }
+.ticket-confirmation { text-align: center; margin: 0 auto 28px; }
+.ticket-confirmation h1 { font-size: clamp(2.2rem, 4vw, 3.15rem); letter-spacing: -0.05em; margin: 16px auto 10px; max-width: 740px; }
+.ticket-confirmation > p { color: var(--mute); margin: 0 auto 18px; max-width: 740px; }
 .ticket-confirmation .row { justify-content: center; }
+.ticket-actions { display: flex; flex-wrap: wrap; justify-content: center; align-items: stretch; gap: 12px; width: 100%; }
+.ticket-actions > .btn, .ticket-actions .btn-wallet { flex: 1 1 200px; min-height: 56px; justify-content: center; }
+.btn-wallet { display: inline-flex; align-items: center; gap: 10px; min-height: 52px; padding: 0 18px; border: 1px solid #1a1a1a; border-radius: 12px; background: #000; color: #fff; cursor: pointer; text-align: left; line-height: 1; transition: transform 0.08s ease, box-shadow 0.15s ease; }
+.btn-wallet:hover { box-shadow: 0 6px 18px rgb(0 0 0 / 0.22); }
+.btn-wallet:active { transform: translateY(1px); }
+.btn-wallet svg { flex: none; }
+.btn-wallet span { display: flex; flex-direction: column; gap: 3px; }
+.btn-wallet small { font-size: 0.68rem; letter-spacing: 0.02em; opacity: 0.85; text-transform: uppercase; }
+.btn-wallet strong { font-size: 1.02rem; font-weight: 600; }
+.wallet-note { margin: 10px 0 0; font-size: 0.86rem; }
 .public-site .guest-ticket { border-radius: 18px; border-color: #dfe5dc; box-shadow: 0 8px 28px rgb(29 57 43 / 0.08); }
 .public-site .guest-ticket-head { background: #1b4135; border-color: #f5c687; }
 .public-site .guest-ticket-eyebrow { color: #f5c687; }
@@ -357,7 +367,7 @@
   .public-site .auth-form-card, .public-site .contact-form { padding-inline: 14px; }
 }
 @media print {
-  .public-site .site-header, .public-site .site-footer, .ticket-confirmation .row, .ticket-confirmation .success-icon, .ticket-support-link { display: none; }
+  .public-site .site-header, .public-site .site-footer, .ticket-confirmation .ticket-actions, .ticket-confirmation .wallet-note, .ticket-confirmation .success-icon, .ticket-support-link { display: none; }
   .public-site .guest-ticket { break-inside: avoid; box-shadow: none; }
   .public-site .guest-ticket-head { print-color-adjust: exact; }
 }
